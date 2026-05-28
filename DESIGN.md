@@ -146,8 +146,7 @@
 | | MinIO | Latest | 对象存储（图片） |
 | **AI 服务** | Claude API | 3.5 | 文本生成主力 |
 | | OpenAI API | GPT-4 | 备选/对比 |
-| **采集** | Selenium | 4.x | 浏览器自动化 |
-| | Playwright | Latest | 备选方案 |
+| **采集** | Playwright | 1.x | 浏览器自动化 |
 | | BeautifulSoup4 | 4.x | HTML 解析 |
 | **RPA** | Selenium | 4.x | Amazon 操作 |
 | | PyAutoGUI | Latest | 辅助操作 |
@@ -272,7 +271,7 @@ amazon-agent/
 #### 4.1.3 数据流程
 
 ```
-[1688/阿里国际站] → Selenium采集 → 数据清洗 → 存储数据库
+[1688/阿里国际站] → Playwright采集 → 数据清洗 → 存储数据库
                                             ↓
 [Amazon] → 竞品数据采集 → 数据关联 → 选品评分 → 选品列表
                                             ↓

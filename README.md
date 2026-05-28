@@ -51,7 +51,7 @@
 | **AI 图片生成** | 火山引擎 doubao-seedream | 5.0 |
 | **Agent 框架** | CrewAI | 0.28+ |
 | | LangChain | 0.1+ |
-| **采集** | Selenium | 4.x |
+| **采集** | Playwright | 1.x |
 | | BeautifulSoup4 | 4.x |
 | **RPA** | Selenium | 4.x |
 | **部署** | Docker / Docker Compose | 24.x |

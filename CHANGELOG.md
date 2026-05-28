@@ -49,7 +49,7 @@ All notable changes to the Amazon Cross-Border E-Commerce Agent project.
 - OpenAI GPT-4 backup text generation
 
 **Crawling & Automation:**
-- 1688 product data crawler (Selenium)
+- 1688 product data crawler (Playwright)
 - Amazon competitor data crawler
 - Amazon Seller Central RPA automation
 - 1688 Chrome login with cookie management

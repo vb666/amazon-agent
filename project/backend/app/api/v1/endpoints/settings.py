@@ -3,7 +3,7 @@
 """
 
 import json
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -48,7 +48,7 @@ async def get_settings(
 )
 async def save_settings(
     category: str,
-    body: SettingsData,
+    body: SettingsData = Body(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin")),
 ):
@@ -102,7 +102,7 @@ async def reset_settings(
     description="测试 MiMo/OpenAI/Claude 等 AI 服务的 API 连通性，仅管理员",
 )
 async def test_ai_connection(
-    body: AITestRequest,
+    body: AITestRequest = Body(...),
     current_user: User = Depends(require_role("admin")),
 ):
     """测试 AI 服务连接"""

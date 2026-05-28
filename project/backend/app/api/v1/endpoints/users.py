@@ -2,7 +2,7 @@
 用户管理接口
 """
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
@@ -34,7 +34,7 @@ async def get_me(current_user: User = Depends(get_current_user)):
     description="修改当前用户密码，需提供原密码验证",
 )
 async def change_password(
-    body: PasswordChange,
+    body: PasswordChange = Body(...),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

@@ -2,7 +2,7 @@
 认证接口
 """
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Body, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -66,7 +66,7 @@ async def _ensure_default_admin(db: AsyncSession):
 )
 async def login(
     request: Request,
-    body: LoginRequest,
+    body: LoginRequest = Body(...),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -127,7 +127,7 @@ async def login(
 )
 async def refresh_token(
     request: Request,
-    body: RefreshRequest,
+    body: RefreshRequest = Body(...),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -169,7 +169,7 @@ async def refresh_token(
 @router.post("/change-password", response_model=ResponseModel)
 async def change_password(
     request: Request,
-    body: ChangePasswordRequest,
+    body: ChangePasswordRequest = Body(...),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

@@ -69,9 +69,9 @@ STORES_DATA = [
         "name": "BrightHome US",
         "marketplace": "US",
         "seller_id": "A3EXAMPLE001US",
-        "api_key": "AKIAIOSFODNN7EXAMPLE",
-        "api_secret": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-        "refresh_token": "Atzr|IwEBIExampleTokenUS",
+        "api_key": "EXAMPLE_API_KEY_US_001",
+        "api_secret": "EXAMPLE_API_SECRET_US_001",
+        "refresh_token": "EXAMPLE_REFRESH_TOKEN_US_001",
         "status": "active",
     },
     {

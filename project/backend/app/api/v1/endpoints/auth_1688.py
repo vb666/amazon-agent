@@ -69,7 +69,7 @@ async def confirm_login_1688(current_user: User = Depends(get_current_user)):
         import sqlite3
         import shutil
 
-        cookie_db = PROFILE_DIR / "Default" / "Cookies"
+        cookie_db = PROFILE_DIR / "Default" / "Network" / "Cookies"
         if not cookie_db.exists():
             return ResponseModel(code=404, message="未找到 Cookie 文件，请先登录")
 

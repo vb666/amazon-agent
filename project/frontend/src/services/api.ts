@@ -225,9 +225,16 @@ api.interceptors.response.use(
       switch (status) {
         case 401: {
           const originalConfig = error.config as any
+          const url = originalConfig?.url || ''
+
+          // 登录/刷新接口的 401 直接抛出，不触发重定向
+          if (url.includes('/auth/login') || url.includes('/auth/refresh')) {
+            break
+          }
+
           const refreshTokenValue = localStorage.getItem('refresh_token')
 
-          if (refreshTokenValue && !originalConfig.__isRetryRequest && !originalConfig.url?.includes('/auth/refresh')) {
+          if (refreshTokenValue && !originalConfig.__isRetryRequest && !url.includes('/auth/refresh')) {
             if (isRefreshing) {
               return new Promise((resolve, reject) => {
                 refreshQueue.push({ resolve, reject })

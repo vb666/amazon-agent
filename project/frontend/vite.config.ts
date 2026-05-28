@@ -37,7 +37,7 @@ export default defineConfig(async ({ mode }) => {
       host: 'localhost',
       proxy: {
         '/api': {
-          target: 'http://localhost:2002',
+          target: 'http://localhost:2001',
           changeOrigin: true,
         },
       },

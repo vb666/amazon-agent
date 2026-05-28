@@ -139,7 +139,6 @@ export function cancelAllRequests() {
 }
 
 export function createCancelToken(requestId: string): CancelTokenSource {
-  // Cancel any existing request with the same ID
   cancelRequest(requestId)
   const source = axios.CancelToken.source()
   cancelTokens.set(requestId, source)
@@ -150,74 +149,19 @@ export function clearRequestCache() {
   requestCache.clear()
 }
 
-// 请求拦截器 - 加入缓存和去重逻辑
+// 请求拦截器 - 加入 token
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
-
-    // Cache check for GET requests (only if no cancel token, i.e. not user-managed)
-    if (config.method === 'get' && !config.cancelToken) {
-      const cacheKey = getCacheKey(config)
-      const cached = requestCache.get(cacheKey)
-      if (cached && cached.expiry > Date.now()) {
-        // Return cached data by rejecting with a special flag
-        ;(config as any).__cacheHit = cached.data
-      }
-    }
-
     return config
   },
   (error) => {
     return Promise.reject(error)
   }
 )
-
-// Custom adapter to handle cache hits and deduplication
-function getAdapter(): ((config: any) => Promise<any>) | undefined {
-  const a = axios.defaults.adapter
-  if (typeof a === 'function') return a
-  if (Array.isArray(a) && a.length > 0 && typeof a[0] === 'function') return a[0]
-  return undefined
-}
-const originalAdapter = getAdapter()
-
-async function callAdapter(config: any): Promise<any> {
-  const adapter = getAdapter()
-  if (!adapter) throw new Error('No axios adapter found')
-  return adapter(config)
-}
-
-api.defaults.adapter = async (config: any) => {
-  // Handle cache hits
-  if ((config as any).__cacheHit !== undefined) {
-    return {
-      data: (config as any).__cacheHit,
-      status: 200,
-      statusText: 'OK',
-      headers: {},
-      config,
-    }
-  }
-
-  // Dedup GET requests
-  if (config.method === 'get') {
-    const cacheKey = getCacheKey(config)
-    const inflight = inflightRequests.get(cacheKey)
-    if (inflight) {
-      return inflight
-    }
-    const promise = callAdapter(config).finally(() => {
-      inflightRequests.delete(cacheKey)
-    })
-    inflightRequests.set(cacheKey, promise)
-    return promise
-  }
-
-  return callAdapter(config)
-}
 
 // --- Token refresh ---
 let isRefreshing = false
@@ -248,10 +192,9 @@ export async function refreshToken(): Promise<string> {
   return data.access_token
 }
 
-// 响应拦截器 - 缓存存储 + 统一错误处理 + 5xx重试
+// 响应拦截器 - 缓存 + 去重 + 错误处理
 api.interceptors.response.use(
   (response) => {
-    // Cache successful GET responses
     if (response.config.method === 'get') {
       const cacheKey = getCacheKey(response.config)
       requestCache.set(cacheKey, {
@@ -262,25 +205,21 @@ api.interceptors.response.use(
     return response.data
   },
   async (error: AxiosError) => {
-    // 构建错误上下文
     const config = error.config as any
     const errorContext: ErrorContext = {
       action: config?.url || 'unknown',
       page: window.location.pathname,
     }
 
-    // 解析错误
     const parsed = parseBackendError(error)
     logError(error, errorContext)
 
-    // 5xx 错误重试逻辑（1次重试，2秒后）
     if (error.response && shouldRetry(error.response.status, config?.__retryCount || 0, 1)) {
       config.__retryCount = (config?.__retryCount || 0) + 1
       await delay(2000)
       return api.request(config)
     }
 
-    // 处理特殊状态码
     if (error.response) {
       const { status } = error.response
       switch (status) {
@@ -288,10 +227,8 @@ api.interceptors.response.use(
           const originalConfig = error.config as any
           const refreshTokenValue = localStorage.getItem('refresh_token')
 
-          // Don't retry the refresh endpoint itself or if already retried
           if (refreshTokenValue && !originalConfig.__isRetryRequest && !originalConfig.url?.includes('/auth/refresh')) {
             if (isRefreshing) {
-              // Queue this request until refresh completes
               return new Promise((resolve, reject) => {
                 refreshQueue.push({ resolve, reject })
               }).then((token) => {
@@ -348,7 +285,6 @@ api.interceptors.response.use(
           })
           break
         case 422:
-          // 字段级验证错误不弹全局提示，由调用方处理
           if (!parsed.fieldErrors) {
             getHolderNotification().error({
               message: '数据验证失败',
@@ -377,7 +313,6 @@ api.interceptors.response.use(
           getHolderMessage().error(parsed.message)
       }
     } else {
-      // 网络错误
       getHolderNotification().error({
         message: '网络错误',
         description: parsed.message,
@@ -385,7 +320,6 @@ api.interceptors.response.use(
       })
     }
 
-    // 将解析后的错误附加到原始错误对象，方便调用方使用
     ;(error as any).parsedError = parsed
     return Promise.reject(error)
   }

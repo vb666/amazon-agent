@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Form, Input, Button, Card, message } from 'antd'
+import { Form, Input, Button, Card } from 'antd'
 import { UserOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons'
 import api from '../services/api'
 import { useTranslation } from '../hooks/useTranslation'
+import { getHolderMessage } from '../utils/antdHolder'
 
 export default function Login() {
   const [loading, setLoading] = useState(false)
@@ -23,13 +24,13 @@ export default function Login() {
         localStorage.setItem('refresh_token', data.refresh_token)
       }
       if (data.must_change_password) {
-        message.warning('您的密码需要修改，请前往个人设置修改密码')
+        getHolderMessage().warning('您的密码需要修改，请前往个人设置修改密码')
       } else {
-        message.success(t.login.success)
+        getHolderMessage().success(t.login.success)
       }
       navigate('/dashboard')
     } catch (error) {
-      message.error(t.login.error)
+      getHolderMessage().error(t.login.error)
     } finally {
       setLoading(false)
     }

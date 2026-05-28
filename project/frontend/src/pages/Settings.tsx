@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import {
-  Card, Form, Input, Button, Typography, Divider, Space, message,
+  Card, Form, Input, Button, Typography, Divider, Space,
   Tabs, Alert, Tag, Popconfirm, Spin, InputNumber, Table, Select,
 } from 'antd'
 import {
@@ -12,6 +12,7 @@ import {
 import { auth1688Api, settingsApi, auditApi, systemApi, keywordApi } from '../services/api'
 import type { ColumnsType } from 'antd/es/table'
 import ImportModal from '../components/ImportModal'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title, Text, Paragraph } = Typography
 
@@ -219,12 +220,12 @@ const Settings = () => {
     try {
       const res = await auth1688Api.login() as any
       if (res.code === 200 && res.data.success) {
-        message.info('Chrome 已打开，请登录 1688')
+        getHolderMessage().info('Chrome 已打开，请登录 1688')
       } else {
-        message.error(res.message || '打开浏览器失败')
+        getHolderMessage().error(res.message || '打开浏览器失败')
       }
     } catch (e) {
-      message.error('打开浏览器失败')
+      getHolderMessage().error('打开浏览器失败')
     } finally {
       setLoginLoading(false)
     }
@@ -235,13 +236,13 @@ const Settings = () => {
     try {
       const res = await auth1688Api.confirm() as any
       if (res.code === 200 && res.data.success) {
-        message.success(`登录成功！保存了 ${res.data.cookie_count} 个 Cookie`)
+        getHolderMessage().success(`登录成功！保存了 ${res.data.cookie_count} 个 Cookie`)
         checkLoginStatus()
       } else {
-        message.error(res.message || '请先在 Chrome 中登录 1688')
+        getHolderMessage().error(res.message || '请先在 Chrome 中登录 1688')
       }
     } catch (e) {
-      message.error('确认登录失败')
+      getHolderMessage().error('确认登录失败')
     } finally {
       setLoginLoading(false)
     }
@@ -253,10 +254,10 @@ const Settings = () => {
     try {
       const values = await forms[category].validateFields()
       await settingsApi.save(category, values)
-      message.success('设置已保存')
+      getHolderMessage().success('设置已保存')
     } catch (e: any) {
       if (e?.errorFields) return // validation error, already shown
-      message.error('保存失败')
+      getHolderMessage().error('保存失败')
     } finally {
       setLoading(false)
     }
@@ -268,9 +269,9 @@ const Settings = () => {
     try {
       await settingsApi.reset(category)
       forms[category].setFieldsValue(CATEGORY_DEFAULTS[category])
-      message.success('设置已重置为默认值')
+      getHolderMessage().success('设置已重置为默认值')
     } catch (e) {
-      message.error('重置失败')
+      getHolderMessage().error('重置失败')
     } finally {
       setResetLoading(null)
     }
@@ -297,7 +298,7 @@ const Settings = () => {
         provider = 'claude'
         apiKey = values.claudeApiKey
       } else {
-        message.warning('请先填写至少一个 API Key')
+        getHolderMessage().warning('请先填写至少一个 API Key')
         setTestLoading(false)
         return
       }
@@ -305,13 +306,13 @@ const Settings = () => {
       const res = await settingsApi.testAi({ provider, api_key: apiKey, api_base: apiBase }) as any
       const result = res.data
       if (result?.success) {
-        message.success(result.message || '连接成功')
+        getHolderMessage().success(result.message || '连接成功')
       } else {
-        message.error(result?.message || '连接失败')
+        getHolderMessage().error(result?.message || '连接失败')
       }
     } catch (e: any) {
       if (e?.errorFields) return
-      message.error('测试失败')
+      getHolderMessage().error('测试失败')
     } finally {
       setTestLoading(false)
     }

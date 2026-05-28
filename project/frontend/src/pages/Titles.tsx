@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
-  Card, Button, Input, Select, Space, Tag, Typography, List, Rate, message, Spin,
+  Card, Button, Input, Select, Space, Tag, Typography, List, Rate, Spin,
   Row, Col, Tooltip, Modal, Divider, Badge, Tabs, Progress, Empty,
 } from 'antd'
 import {
@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import { titleApi, productApi } from '../services/api'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title, Text } = Typography
 const { TextArea } = Input
@@ -233,7 +234,7 @@ const Titles = () => {
   // ── Generate ──
   const handleGenerate = async () => {
     if (!productInfo.trim()) {
-      message.warning('请输入产品信息')
+      getHolderMessage().warning('请输入产品信息')
       return
     }
 
@@ -259,13 +260,13 @@ const Titles = () => {
         }))
         setTitles(newTitles)
         setActiveTab('results')
-        message.success(`已生成 ${newTitles.length} 个标题`)
+        getHolderMessage().success(`已生成 ${newTitles.length} 个标题`)
       } else {
-        message.error('标题生成失败')
+        getHolderMessage().error('标题生成失败')
       }
     } catch (error) {
       console.error('Title generation error:', error)
-      message.error('标题生成失败，请重试')
+      getHolderMessage().error('标题生成失败，请重试')
     } finally {
       setLoading(false)
     }
@@ -274,7 +275,7 @@ const Titles = () => {
   // ── Batch generate all styles ──
   const handleBatchGenerate = async () => {
     if (!productInfo.trim()) {
-      message.warning('请输入产品信息')
+      getHolderMessage().warning('请输入产品信息')
       return
     }
 
@@ -308,12 +309,12 @@ const Titles = () => {
       if (allTitles.length > 0) {
         setTitles(allTitles)
         setActiveTab('results')
-        message.success(`批量生成完成，共 ${allTitles.length} 个标题`)
+        getHolderMessage().success(`批量生成完成，共 ${allTitles.length} 个标题`)
       } else {
-        message.error('批量生成失败')
+        getHolderMessage().error('批量生成失败')
       }
     } catch {
-      message.error('批量生成失败，请重试')
+      getHolderMessage().error('批量生成失败，请重试')
     } finally {
       setLoading(false)
     }
@@ -322,14 +323,14 @@ const Titles = () => {
   // ── Copy ──
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text)
-    message.success('已复制到剪贴板')
+    getHolderMessage().success('已复制到剪贴板')
   }
 
   const handleCopyAll = () => {
     if (titles.length === 0) return
     const allText = titles.map((t, i) => `${i + 1}. ${t.content}`).join('\n')
     navigator.clipboard.writeText(allText)
-    message.success(`已复制全部 ${titles.length} 个标题`)
+    getHolderMessage().success(`已复制全部 ${titles.length} 个标题`)
   }
 
   // ── Select / Use title ──
@@ -340,7 +341,7 @@ const Titles = () => {
     } catch {
       // Local state already updated
     }
-    message.success('标题已选中')
+    getHolderMessage().success('标题已选中')
   }
 
   // ── Edit title ──
@@ -359,7 +360,7 @@ const Titles = () => {
   const handleSaveEdit = async (id: number) => {
     const title = titles.find(t => t.id === id)
     if (!title?.editContent?.trim()) {
-      message.warning('标题内容不能为空')
+      getHolderMessage().warning('标题内容不能为空')
       return
     }
     try {
@@ -370,7 +371,7 @@ const Titles = () => {
     setTitles(titles.map(t =>
       t.id === id ? { ...t, content: t.editContent || t.content, isEditing: false, editContent: undefined } : t
     ))
-    message.success('标题已更新')
+    getHolderMessage().success('标题已更新')
   }
 
   const handleCancelEdit = (id: number) => {
@@ -384,7 +385,7 @@ const Titles = () => {
     setCompareIds(prev => {
       if (prev.includes(id)) return prev.filter(x => x !== id)
       if (prev.length >= 3) {
-        message.warning('最多选择 3 个标题进行对比')
+        getHolderMessage().warning('最多选择 3 个标题进行对比')
         return prev
       }
       return [...prev, id]
@@ -400,14 +401,14 @@ const Titles = () => {
   // ── Use history title ──
   const handleUseHistoryTitle = (content: string) => {
     navigator.clipboard.writeText(content)
-    message.success('历史标题已复制到剪贴板')
+    getHolderMessage().success('历史标题已复制到剪贴板')
   }
 
   // ── Template apply ──
   const handleApplyTemplate = (template: string) => {
     setProductInfo(template)
     setTemplateModalOpen(false)
-    message.info('模板已填入产品信息，请替换方括号中的内容')
+    getHolderMessage().info('模板已填入产品信息，请替换方括号中的内容')
   }
 
   // ── Computed ──

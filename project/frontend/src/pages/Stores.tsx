@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import {
   Card, Table, Button, Space, Tag, Typography, Modal, Form, Input,
-  Select, message, Spin, Popconfirm, Badge, Tooltip, Empty,
+  Select, Spin, Popconfirm, Badge, Tooltip, Empty,
 } from 'antd'
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, ApiOutlined,
@@ -9,6 +9,7 @@ import {
   ShopOutlined,
 } from '@ant-design/icons'
 import { storeApi } from '../services/api'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title } = Typography
 const { Option } = Select
@@ -79,10 +80,10 @@ const Stores = () => {
 
       if (editingStore) {
         await storeApi.update(editingStore.id, payload)
-        message.success('店铺更新成功')
+        getHolderMessage().success('店铺更新成功')
       } else {
         await storeApi.create(payload)
-        message.success('店铺添加成功')
+        getHolderMessage().success('店铺添加成功')
       }
       setIsModalOpen(false)
       fetchStores()
@@ -95,7 +96,7 @@ const Stores = () => {
   const handleDelete = async (id: number) => {
     try {
       await storeApi.delete(id)
-      message.success('店铺已删除')
+      getHolderMessage().success('店铺已删除')
       fetchStores()
     } catch (error) {
       console.error('Delete failed:', error)
@@ -120,7 +121,7 @@ const Stores = () => {
       setStores(prev =>
         prev.map(s => s.id === record.id ? { ...s, _testing: false, _connected: false } : s)
       )
-      message.error('连接测试失败')
+      getHolderMessage().error('连接测试失败')
     }
   }
 

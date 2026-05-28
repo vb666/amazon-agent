@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import {
   Card, Table, Button, Input, Select, Space, Tag, Typography, Modal, Form,
-  message, Drawer, Descriptions, Empty, Popconfirm, Tooltip, Divider,
+  Drawer, Descriptions, Empty, Popconfirm, Tooltip, Divider,
 } from 'antd'
 import {
   SearchOutlined, PlusOutlined, ExportOutlined, GlobalOutlined,
@@ -11,6 +11,7 @@ import { productApi, crawlApi, storeApi } from '../services/api'
 import { useKeyboard } from '../hooks/useKeyboard'
 import { exportCsv } from '../utils/format'
 import ImportModal from '../components/ImportModal'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title, Text, Paragraph } = Typography
 const { Option } = Select
@@ -140,7 +141,7 @@ const Products = () => {
       setTotal(res.data?.total || 0)
     } catch (error) {
       console.error('Failed to fetch products:', error)
-      message.error('加载商品列表失败')
+      getHolderMessage().error('加载商品列表失败')
     } finally {
       setLoading(false)
     }
@@ -156,10 +157,10 @@ const Products = () => {
   const handleDelete = async (id: number) => {
     try {
       await productApi.delete(id)
-      message.success('删除成功')
+      getHolderMessage().success('删除成功')
       fetchProducts()
     } catch {
-      message.error('删除失败')
+      getHolderMessage().error('删除失败')
     }
   }
 
@@ -168,11 +169,11 @@ const Products = () => {
     if (selectedRowKeys.length === 0) return
     try {
       await Promise.all(selectedRowKeys.map((id) => productApi.delete(id as number)))
-      message.success(`成功删除 ${selectedRowKeys.length} 件商品`)
+      getHolderMessage().success(`成功删除 ${selectedRowKeys.length} 件商品`)
       setSelectedRowKeys([])
       fetchProducts()
     } catch {
-      message.error('批量删除失败，请重试')
+      getHolderMessage().error('批量删除失败，请重试')
       fetchProducts()
     }
   }
@@ -184,7 +185,7 @@ const Products = () => {
       : products
 
     if (dataToExport.length === 0) {
-      message.warning('没有可导出的数据')
+      getHolderMessage().warning('没有可导出的数据')
       return
     }
 
@@ -202,7 +203,7 @@ const Products = () => {
     ])
 
     exportCsv(headers, rows, 'products')
-    message.success(`已导出 ${rows.length} 条记录`)
+    getHolderMessage().success(`已导出 ${rows.length} 条记录`)
   }
 
   // --- Crawl 1688 ---
@@ -220,12 +221,12 @@ const Products = () => {
       const urlPattern = /^https?:\/\/.+1688\.com\/.+/
       const invalidUrls = urls.filter((u) => !urlPattern.test(u))
       if (invalidUrls.length > 0) {
-        message.warning(`发现 ${invalidUrls.length} 个无效链接，将跳过处理`)
+        getHolderMessage().warning(`发现 ${invalidUrls.length} 个无效链接，将跳过处理`)
       }
 
       const validUrls = urls.filter((u) => urlPattern.test(u))
       if (validUrls.length === 0) {
-        message.error('没有有效的 1688 商品链接')
+        getHolderMessage().error('没有有效的 1688 商品链接')
         setCrawlLoading(false)
         return
       }
@@ -236,18 +237,18 @@ const Products = () => {
       }) as { code?: number; message?: string }
 
       if (res.code === 200) {
-        message.success(`采集任务已提交，共 ${validUrls.length} 个链接`)
+        getHolderMessage().success(`采集任务已提交，共 ${validUrls.length} 个链接`)
         setIsCrawlModalOpen(false)
         crawlForm.resetFields()
         fetchProducts()
       } else {
-        message.error(res.message || '采集失败')
+        getHolderMessage().error(res.message || '采集失败')
       }
     } catch (error: unknown) {
       const err = error as { errorFields?: unknown[] }
       if (err?.errorFields) return // form validation error
       console.error('Crawl failed:', error)
-      message.error('采集失败，请重试')
+      getHolderMessage().error('采集失败，请重试')
     } finally {
       setCrawlLoading(false)
     }
@@ -300,10 +301,10 @@ const Products = () => {
 
       if (isEditing && editingProduct) {
         await productApi.update(editingProduct.id, payload)
-        message.success('商品更新成功')
+        getHolderMessage().success('商品更新成功')
       } else {
         await productApi.create(payload)
-        message.success('商品添加成功')
+        getHolderMessage().success('商品添加成功')
       }
 
       setIsModalOpen(false)
@@ -315,7 +316,7 @@ const Products = () => {
       const err = error as { errorFields?: unknown[] }
       if (err?.errorFields) return // form validation error
       console.error('Save product failed:', error)
-      message.error(isEditing ? '更新商品失败' : '添加商品失败')
+      getHolderMessage().error(isEditing ? '更新商品失败' : '添加商品失败')
     }
   }
 

@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   Card, Table, Button, Space, Tag, Typography, Modal, Form, Input,
-  Select, message, Spin, Popconfirm, Switch, Tooltip, Empty,
+  Select, Spin, Popconfirm, Switch, Tooltip, Empty,
 } from 'antd'
 import {
   PlusOutlined, EditOutlined, DeleteOutlined,
   UserOutlined, SearchOutlined, ReloadOutlined,
 } from '@ant-design/icons'
 import { userApi } from '../services/api'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title } = Typography
 const { Option } = Select
@@ -100,7 +101,7 @@ const Users = () => {
           email: values.email,
           role: values.role,
         })
-        message.success('用户更新成功')
+        getHolderMessage().success('用户更新成功')
       } else {
         await userApi.create({
           username: values.username,
@@ -108,7 +109,7 @@ const Users = () => {
           email: values.email,
           role: values.role,
         })
-        message.success('用户创建成功')
+        getHolderMessage().success('用户创建成功')
       }
       setIsModalOpen(false)
       fetchUsers()
@@ -121,7 +122,7 @@ const Users = () => {
   const handleDelete = async (id: number) => {
     try {
       await userApi.delete(id)
-      message.success('用户已删除')
+      getHolderMessage().success('用户已删除')
       fetchUsers()
     } catch (error) {
       console.error('Delete failed:', error)
@@ -132,7 +133,7 @@ const Users = () => {
   const handleToggleStatus = async (record: UserRecord) => {
     try {
       await userApi.update(record.id, { is_active: !record.is_active })
-      message.success(record.is_active ? '用户已停用' : '用户已启用')
+      getHolderMessage().success(record.is_active ? '用户已停用' : '用户已启用')
       fetchUsers()
     } catch (error) {
       console.error('Toggle status failed:', error)

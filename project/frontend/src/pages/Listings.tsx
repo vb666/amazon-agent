@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import {
-  Card, Table, Button, Space, Tag, Typography, message, Spin,
+  Card, Table, Button, Space, Tag, Typography, Spin,
   Input, Tabs, Drawer, Descriptions, Timeline, Empty, Tooltip, Badge,
   Row, Col, Statistic, Popconfirm,
 } from 'antd'
@@ -14,6 +14,7 @@ import {
 import { listingApi } from '../services/api'
 import { useKeyboard } from '../hooks/useKeyboard'
 import { formatDateTime, exportCsv } from '../utils/format'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title, Text } = Typography
 const { Search } = Input
@@ -152,7 +153,7 @@ const Listings = () => {
       }
     } catch (error) {
       console.error('Failed to fetch listings:', error)
-      message.error('获取上架列表失败')
+      getHolderMessage().error('获取上架列表失败')
     } finally {
       setLoading(false)
     }
@@ -186,30 +187,30 @@ const Listings = () => {
   const handleApprove = async (id: number) => {
     try {
       await listingApi.approve(id, { note: '' })
-      message.success('审核已通过')
+      getHolderMessage().success('审核已通过')
       fetchListings()
     } catch (error) {
-      message.error('操作失败')
+      getHolderMessage().error('操作失败')
     }
   }
 
   const handleReject = async (id: number) => {
     try {
       await listingApi.reject(id, { note: '' })
-      message.info('已拒绝')
+      getHolderMessage().info('已拒绝')
       fetchListings()
     } catch (error) {
-      message.error('操作失败')
+      getHolderMessage().error('操作失败')
     }
   }
 
   const handlePublish = async (id: number) => {
     try {
       await listingApi.publish(id)
-      message.success('上架任务已提交')
+      getHolderMessage().success('上架任务已提交')
       fetchListings()
     } catch (error) {
-      message.error('操作失败')
+      getHolderMessage().error('操作失败')
     }
   }
 
@@ -219,16 +220,16 @@ const Listings = () => {
       return listing?.status === 'pending_review'
     })
     if (pendingIds.length === 0) {
-      message.warning('所选记录中没有待审核状态的上架任务')
+      getHolderMessage().warning('所选记录中没有待审核状态的上架任务')
       return
     }
     try {
       await Promise.all(pendingIds.map((id) => listingApi.approve(id as number, { note: '批量审核通过' })))
-      message.success(`已批量通过 ${pendingIds.length} 条上架任务`)
+      getHolderMessage().success(`已批量通过 ${pendingIds.length} 条上架任务`)
       setSelectedRowKeys([])
       fetchListings()
     } catch (error) {
-      message.error('批量操作失败')
+      getHolderMessage().error('批量操作失败')
     }
   }
 
@@ -238,16 +239,16 @@ const Listings = () => {
       return listing?.status === 'pending_review'
     })
     if (pendingIds.length === 0) {
-      message.warning('所选记录中没有待审核状态的上架任务')
+      getHolderMessage().warning('所选记录中没有待审核状态的上架任务')
       return
     }
     try {
       await Promise.all(pendingIds.map((id) => listingApi.reject(id as number, { note: '批量审核拒绝' })))
-      message.info(`已批量拒绝 ${pendingIds.length} 条上架任务`)
+      getHolderMessage().info(`已批量拒绝 ${pendingIds.length} 条上架任务`)
       setSelectedRowKeys([])
       fetchListings()
     } catch (error) {
-      message.error('批量操作失败')
+      getHolderMessage().error('批量操作失败')
     }
   }
 
@@ -297,7 +298,7 @@ const Listings = () => {
       formatDateTime(l.updated_at),
     ])
     exportCsv(headers, rows, '上架列表')
-    message.success('导出成功')
+    getHolderMessage().success('导出成功')
   }
 
   // -- Status stepper for detail drawer --

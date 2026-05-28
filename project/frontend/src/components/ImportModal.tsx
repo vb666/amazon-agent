@@ -1,13 +1,14 @@
 import { useState, useCallback } from 'react'
 import {
   Modal, Upload, Button, Table, Steps, Result, Space, Typography, Alert,
-  Tag, message,
+  Tag,
 } from 'antd'
 import {
   InboxOutlined, FileExcelOutlined,
   LoadingOutlined, DownloadOutlined,
 } from '@ant-design/icons'
 import type { UploadFile, RcFile } from 'antd/es/upload'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Dragger } = Upload
 const { Title, Text } = Typography
@@ -80,13 +81,13 @@ const ImportModal: React.FC<ImportModalProps> = ({
     const validTypes = ['.csv', '.xlsx', '.xls']
     const ext = file.name.toLowerCase().substring(file.name.lastIndexOf('.'))
     if (!validTypes.includes(ext)) {
-      message.error('请上传 CSV 或 Excel (.xlsx) 文件')
+      getHolderMessage().error('请上传 CSV 或 Excel (.xlsx) 文件')
       return false
     }
 
     // 验证文件大小 (10MB)
     if (file.size > 10 * 1024 * 1024) {
-      message.error('文件大小不能超过 10MB')
+      getHolderMessage().error('文件大小不能超过 10MB')
       return false
     }
 

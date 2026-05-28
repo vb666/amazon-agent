@@ -9,7 +9,6 @@ import {
   Row,
   Col,
   Spin,
-  message,
   Divider,
   Tag,
   Tabs,
@@ -54,6 +53,7 @@ import {
 } from '@ant-design/icons'
 import { imageGenApi, imageApi, productApi } from '../services/api'
 import { formatFileSize, formatTime } from '../utils/format'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title, Text, Paragraph } = Typography
 const { TextArea } = Input
@@ -282,7 +282,7 @@ const Images = () => {
   // Generate image handler
   const handleGenerate = async () => {
     if (!prompt.trim()) {
-      message.warning('请输入图片描述')
+      getHolderMessage().warning('请输入图片描述')
       return
     }
 
@@ -325,7 +325,7 @@ const Images = () => {
           }))
           setGeneratedImages(prev => [...newImages, ...prev.filter(p => p.status !== 'generating')])
           saveToHistory(newImages)
-          message.success(`批量生成完成，共 ${newImages.length} 张图片`)
+          getHolderMessage().success(`批量生成完成，共 ${newImages.length} 张图片`)
         }
       } else {
         // Single type generation
@@ -353,17 +353,17 @@ const Images = () => {
           }))
           setGeneratedImages(prev => [...newImages, ...prev.filter(p => p.status !== 'generating')])
           saveToHistory(newImages)
-          message.success('图片生成完成')
+          getHolderMessage().success('图片生成完成')
         } else {
           // Remove placeholders on failure
           setGeneratedImages(prev => prev.filter(p => p.status !== 'generating'))
-          message.error('图片生成失败')
+          getHolderMessage().error('图片生成失败')
         }
       }
     } catch (error: any) {
       setGeneratedImages(prev => prev.filter(p => p.status !== 'generating'))
       console.error('Image generation error:', error)
-      message.error(error?.message || '图片生成失败，请重试')
+      getHolderMessage().error(error?.message || '图片生成失败，请重试')
     } finally {
       setLoading(false)
     }
@@ -402,14 +402,14 @@ const Images = () => {
       : generatedImages.filter(img => img.status === 'done')
 
     if (imagesToDownload.length === 0) {
-      message.warning('没有可下载的图片')
+      getHolderMessage().warning('没有可下载的图片')
       return
     }
 
     imagesToDownload.forEach((img, i) => {
       setTimeout(() => handleDownload(img), i * 300)
     })
-    message.success(`开始下载 ${imagesToDownload.length} 张图片`)
+    getHolderMessage().success(`开始下载 ${imagesToDownload.length} 张图片`)
   }
 
   // Open preview
@@ -894,7 +894,7 @@ const Images = () => {
                     customRequest={({ onSuccess }) => {
                       // Handle upload - just acknowledge for now
                       setTimeout(() => onSuccess?.('ok'), 0)
-                      message.info('参考图已上传')
+                      getHolderMessage().info('参考图已上传')
                     }}
                     style={{ marginTop: 8, padding: '12px 0' }}
                   >
@@ -1094,7 +1094,7 @@ const Images = () => {
                         onClick={() => {
                           handleApplyPromptTemplate(tpl.prompt)
                           setImageType(type)
-                          message.success(`已应用模板: ${tpl.name}`)
+                          getHolderMessage().success(`已应用模板: ${tpl.name}`)
                         }}
                         style={{ height: '100%' }}
                       >
@@ -1163,7 +1163,7 @@ const Images = () => {
                           }
                           onClick={() => {
                             setImageType(template.type)
-                            message.success(`已选择模板: ${template.name}`)
+                            getHolderMessage().success(`已选择模板: ${template.name}`)
                           }}
                         >
                           <Card.Meta
@@ -1204,7 +1204,7 @@ const Images = () => {
                     onClick={() => {
                       setHistory([])
                       localStorage.removeItem('image_gen_history')
-                      message.success('历史已清空')
+                      getHolderMessage().success('历史已清空')
                     }}
                   >
                     清空历史
@@ -1238,7 +1238,7 @@ const Images = () => {
                         <Tooltip title="使用此提示词" key="reuse">
                           <CopyOutlined onClick={() => {
                             setPrompt(image.url) // In real app, would store prompt
-                            message.info('已复制到工作台')
+                            getHolderMessage().info('已复制到工作台')
                           }} />
                         </Tooltip>,
                         <Tooltip title="下载" key="download">
@@ -1404,7 +1404,7 @@ const Images = () => {
         open={editModalVisible}
         onCancel={() => setEditModalVisible(false)}
         onOk={() => {
-          message.success('图片编辑已保存')
+          getHolderMessage().success('图片编辑已保存')
           setEditModalVisible(false)
         }}
         title="图片编辑"

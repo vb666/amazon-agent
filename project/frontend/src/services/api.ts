@@ -1,5 +1,5 @@
 import axios, { AxiosRequestConfig, CancelTokenSource, AxiosError } from 'axios'
-import { message, notification } from 'antd'
+import { getHolderMessage, getHolderNotification } from '../utils/antdHolder'
 import { parseBackendError, logError, shouldRetry, delay, ErrorContext } from '../utils/errorHandler'
 
 // ─── Shared API Types ─────────────────────────────────────────────────────────
@@ -176,8 +176,20 @@ api.interceptors.request.use(
 )
 
 // Custom adapter to handle cache hits and deduplication
-const defaultAdapter = axios.defaults.adapter
-const originalAdapter = typeof defaultAdapter === 'function' ? defaultAdapter as any : Array.isArray(defaultAdapter) ? defaultAdapter[0] as any : undefined
+function getAdapter(): ((config: any) => Promise<any>) | undefined {
+  const a = axios.defaults.adapter
+  if (typeof a === 'function') return a
+  if (Array.isArray(a) && a.length > 0 && typeof a[0] === 'function') return a[0]
+  return undefined
+}
+const originalAdapter = getAdapter()
+
+async function callAdapter(config: any): Promise<any> {
+  const adapter = getAdapter()
+  if (!adapter) throw new Error('No axios adapter found')
+  return adapter(config)
+}
+
 api.defaults.adapter = async (config: any) => {
   // Handle cache hits
   if ((config as any).__cacheHit !== undefined) {
@@ -197,14 +209,14 @@ api.defaults.adapter = async (config: any) => {
     if (inflight) {
       return inflight
     }
-    const promise = (originalAdapter ? originalAdapter(config) : Promise.reject(new Error('No adapter'))).finally(() => {
+    const promise = callAdapter(config).finally(() => {
       inflightRequests.delete(cacheKey)
     })
     inflightRequests.set(cacheKey, promise)
     return promise
   }
 
-  return originalAdapter ? originalAdapter(config) : Promise.reject(new Error('No adapter'))
+  return callAdapter(config)
 }
 
 // --- Token refresh ---
@@ -300,7 +312,7 @@ api.interceptors.response.use(
               processQueue(refreshError, null)
               localStorage.removeItem('token')
               localStorage.removeItem('refresh_token')
-              notification.warning({
+              getHolderNotification().warning({
                 message: '登录已过期',
                 description: '请重新登录',
                 duration: 3,
@@ -312,7 +324,7 @@ api.interceptors.response.use(
           } else {
             localStorage.removeItem('token')
             localStorage.removeItem('refresh_token')
-            notification.warning({
+            getHolderNotification().warning({
               message: '登录已过期',
               description: parsed.message,
               duration: 3,
@@ -322,14 +334,14 @@ api.interceptors.response.use(
           break
         }
         case 403:
-          notification.error({
+          getHolderNotification().error({
             message: '权限不足',
             description: parsed.message,
             duration: 4,
           })
           break
         case 404:
-          notification.error({
+          getHolderNotification().error({
             message: '资源不存在',
             description: parsed.message,
             duration: 4,
@@ -338,7 +350,7 @@ api.interceptors.response.use(
         case 422:
           // 字段级验证错误不弹全局提示，由调用方处理
           if (!parsed.fieldErrors) {
-            notification.error({
+            getHolderNotification().error({
               message: '数据验证失败',
               description: parsed.message,
               duration: 4,
@@ -346,7 +358,7 @@ api.interceptors.response.use(
           }
           break
         case 500:
-          notification.error({
+          getHolderNotification().error({
             message: '服务器错误',
             description: parsed.message,
             duration: 5,
@@ -355,18 +367,18 @@ api.interceptors.response.use(
         case 502:
         case 503:
         case 504:
-          notification.error({
+          getHolderNotification().error({
             message: '服务不可用',
             description: parsed.message,
             duration: 5,
           })
           break
         default:
-          message.error(parsed.message)
+          getHolderMessage().error(parsed.message)
       }
     } else {
       // 网络错误
-      notification.error({
+      getHolderNotification().error({
         message: '网络错误',
         description: parsed.message,
         duration: 5,

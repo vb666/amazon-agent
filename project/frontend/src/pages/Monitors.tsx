@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import {
   Card, Col, Row, Statistic, Table, Tag, Typography, Spin, Button, Space,
   Modal, Form, InputNumber, Select, Input, Tabs, Badge, Tooltip,
-  Switch, Slider, Empty, Descriptions, Timeline, Drawer, Checkbox, message,
+  Switch, Slider, Empty, Descriptions, Timeline, Drawer, Checkbox,
 } from 'antd'
 import {
   WarningOutlined, CheckCircleOutlined,
@@ -20,6 +20,7 @@ import { monitorApi, dashboardApi } from '../services/api'
 import { ChartCard } from '../components/charts'
 import { useWebSocket } from '../hooks/useWebSocket'
 import dayjs from 'dayjs'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title, Text } = Typography
 const { Option } = Select
@@ -139,10 +140,10 @@ const Monitors = () => {
           setSummaryData(prev => ({ ...prev, negative_reviews: prev.negative_reviews + 1 }))
         }
 
-        message.warning(`新告警: ${alertTypeLabels[data.type] || data.type} - SKU #${data.sku_id}`)
+        getHolderMessage().warning(`新告警: ${alertTypeLabels[data.type] || data.type} - SKU #${data.sku_id}`)
       },
       notification: (data) => {
-        message.info(data.message || '收到新通知')
+        getHolderMessage().info(data.message || '收到新通知')
       },
     },
   })
@@ -252,9 +253,9 @@ const Monitors = () => {
       setAlerts(prev => prev.map(a =>
         a.id === alertId ? { ...a, status: 'acknowledged' } : a
       ))
-      message.success('告警已确认')
+      getHolderMessage().success('告警已确认')
     } catch (error) {
-      message.error('确认告警失败，请重试')
+      getHolderMessage().error('确认告警失败，请重试')
     } finally {
       setProcessingAlertIds(prev => {
         const next = new Set(prev)
@@ -271,9 +272,9 @@ const Monitors = () => {
       setAlerts(prev => prev.map(a =>
         a.id === alertId ? { ...a, status: 'dismissed' } : a
       ))
-      message.success('告警已忽略')
+      getHolderMessage().success('告警已忽略')
     } catch (error) {
-      message.error('忽略告警失败，请重试')
+      getHolderMessage().error('忽略告警失败，请重试')
     } finally {
       setProcessingAlertIds(prev => {
         const next = new Set(prev)
@@ -290,9 +291,9 @@ const Monitors = () => {
       setAlerts(prev => prev.map(a =>
         a.id === alertId ? { ...a, status: 'escalated' } : a
       ))
-      message.warning('告警已升级')
+      getHolderMessage().warning('告警已升级')
     } catch (error) {
-      message.error('升级告警失败，请重试')
+      getHolderMessage().error('升级告警失败，请重试')
     } finally {
       setProcessingAlertIds(prev => {
         const next = new Set(prev)
@@ -306,11 +307,11 @@ const Monitors = () => {
   const handleSaveThreshold = async (values: any) => {
     try {
       await monitorApi.setSettings(values)
-      message.success('阈值设置已保存')
+      getHolderMessage().success('阈值设置已保存')
       setThresholdModalVisible(false)
       thresholdForm.resetFields()
     } catch (error) {
-      message.error('保存失败')
+      getHolderMessage().error('保存失败')
     }
   }
 
@@ -318,7 +319,7 @@ const Monitors = () => {
   const handleSaveNotification = (values: any) => {
     // Store locally (backend endpoint would be needed for persistence)
     localStorage.setItem('monitor_notification_config', JSON.stringify(values))
-    message.success('通知设置已保存')
+    getHolderMessage().success('通知设置已保存')
     setNotificationModalVisible(false)
   }
 
@@ -356,9 +357,9 @@ const Monitors = () => {
       link.click()
       URL.revokeObjectURL(url)
 
-      message.success('报告导出成功')
+      getHolderMessage().success('报告导出成功')
     } catch (error) {
-      message.error('导出失败')
+      getHolderMessage().error('导出失败')
     } finally {
       setExportLoading(false)
     }
@@ -1098,7 +1099,7 @@ const Monitors = () => {
                       option={realtimeOption}
                       onRefresh={() => {
                         setRealtimeData([])
-                        message.info('已清空实时数据')
+                        getHolderMessage().info('已清空实时数据')
                       }}
                     />
                   </Col>
@@ -1176,7 +1177,7 @@ const Monitors = () => {
                         onClick={async () => {
                           const activeAlerts = filteredAlerts.filter(a => a.status === 'active')
                           if (activeAlerts.length === 0) {
-                            message.info('没有待处理的告警')
+                            getHolderMessage().info('没有待处理的告警')
                             return
                           }
                           setProcessingAlertIds(prev => {
@@ -1201,10 +1202,10 @@ const Monitors = () => {
                           })
                           const failed = results.filter(r => r.status === 'rejected').length
                           if (failed === 0) {
-                            message.success(`已确认 ${activeAlerts.length} 条告警`)
+                            getHolderMessage().success(`已确认 ${activeAlerts.length} 条告警`)
                           } else {
                             const ok = activeAlerts.length - failed
-                            message.warning(`已确认 ${ok} 条，${failed} 条失败`)
+                            getHolderMessage().warning(`已确认 ${ok} 条，${failed} 条失败`)
                           }
                         }}
                       >
@@ -1216,7 +1217,7 @@ const Monitors = () => {
                         onClick={async () => {
                           const activeAlerts = filteredAlerts.filter(a => a.status === 'active')
                           if (activeAlerts.length === 0) {
-                            message.info('没有待处理的告警')
+                            getHolderMessage().info('没有待处理的告警')
                             return
                           }
                           setProcessingAlertIds(prev => {
@@ -1241,10 +1242,10 @@ const Monitors = () => {
                           })
                           const failed = results.filter(r => r.status === 'rejected').length
                           if (failed === 0) {
-                            message.success(`已忽略 ${activeAlerts.length} 条告警`)
+                            getHolderMessage().success(`已忽略 ${activeAlerts.length} 条告警`)
                           } else {
                             const ok = activeAlerts.length - failed
-                            message.warning(`已忽略 ${ok} 条，${failed} 条失败`)
+                            getHolderMessage().warning(`已忽略 ${ok} 条，${failed} 条失败`)
                           }
                         }}
                       >

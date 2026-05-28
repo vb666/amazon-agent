@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { Card, Col, Row, Statistic, Table, Tag, Typography, Spin, Alert, Space, Radio, message, Modal, List, Skeleton, Empty, Button } from 'antd'
+import { Card, Col, Row, Statistic, Table, Tag, Typography, Spin, Alert, Space, Radio, Modal, List, Skeleton, Empty, Button } from 'antd'
 import {
   ShoppingOutlined,
   CloudUploadOutlined,
@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons'
 import { storeApi, productApi, monitorApi, listingApi, dashboardApi } from '../services/api'
 import { ChartCard, FunnelChart, GaugeChart } from '../components/charts'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title } = Typography
 
@@ -577,7 +578,7 @@ const Dashboard = () => {
                 data={funnelData}
                 height={300}
                 onSegmentClick={(item) => {
-                  message.info(`${item.name}: ${item.value}`)
+                  getHolderMessage().info(`${item.name}: ${item.value}`)
                 }}
               />
             </Spin>

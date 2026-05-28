@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { Layout, Menu, theme, Avatar, Dropdown, Space, message, Badge, Breadcrumb, Button, Popover, List, Typography, Empty, Tooltip } from 'antd'
+import { Layout, Menu, theme, Avatar, Dropdown, Space, Badge, Breadcrumb, Button, Popover, List, Typography, Empty, Tooltip } from 'antd'
 import {
   DashboardOutlined,
   ShoppingOutlined,
@@ -29,6 +29,7 @@ import { useWebSocket } from '../hooks/useWebSocket'
 import { useKeyboard, type ShortcutConfig } from '../hooks/useKeyboard'
 import CommandPalette from '../components/CommandPalette'
 import KeyboardShortcuts from '../components/KeyboardShortcuts'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Text } = Typography
 
@@ -169,7 +170,7 @@ const MainLayout = () => {
 
   const handleLogout = () => {
     localStorage.removeItem('token')
-    message.success(t.user.logoutSuccess)
+    getHolderMessage().success(t.user.logoutSuccess)
     navigate('/login')
   }
 

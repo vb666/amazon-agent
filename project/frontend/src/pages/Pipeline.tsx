@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  Card, Button, Input, Select, Space, Tag, Typography, message,
+  Card, Button, Input, Select, Space, Tag, Typography,
   Row, Col, Statistic, List, Rate, Image, Alert, Descriptions,
   Modal, Timeline, Tooltip, Progress, Drawer, Badge, Empty
 } from 'antd'
@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons'
 import { pipelineApi, storeApi } from '../services/api'
 import { useWebSocket } from '../hooks/useWebSocket'
+import { getHolderMessage } from '../utils/antdHolder'
 
 const { Title, Text } = Typography
 const { Option } = Select
@@ -143,7 +144,7 @@ const Pipeline = () => {
 
   const handleStart = async () => {
     if (!inputValue.trim()) {
-      message.warning('请输入关键词或URL')
+      getHolderMessage().warning('请输入关键词或URL')
       return
     }
     setStarting(true)
@@ -156,12 +157,12 @@ const Pipeline = () => {
       if (res.code === 200 && res.data) {
         setPipeline(res.data)
         setStageLogs({})
-        message.success('流水线已启动')
+        getHolderMessage().success('流水线已启动')
         connectSSE(res.data.id)
         fetchPipelineList()
       }
     } catch (e) {
-      message.error('启动失败')
+      getHolderMessage().error('启动失败')
     } finally {
       setStarting(false)
     }
@@ -214,7 +215,7 @@ const Pipeline = () => {
       if (shouldReconnect) {
         retryCountRef.current += 1
         const delay = SSE_RETRY_BASE_DELAY * Math.pow(2, retryCountRef.current - 1)
-        message.warning(
+        getHolderMessage().warning(
           `连接断开，${Math.round(delay / 1000)}秒后重连 (${retryCountRef.current}/${MAX_SSE_RETRIES})`,
         )
         retryTimerRef.current = setTimeout(() => {
@@ -245,11 +246,11 @@ const Pipeline = () => {
     }
 
     if (type === 'stage_started') {
-      message.info(`阶段 [${stageLabels[data.stage] || data.stage}] 开始执行`)
+      getHolderMessage().info(`阶段 [${stageLabels[data.stage] || data.stage}] 开始执行`)
     } else if (type === 'stage_completed') {
-      message.success(`阶段 [${stageLabels[data.stage] || data.stage}] 完成`)
+      getHolderMessage().success(`阶段 [${stageLabels[data.stage] || data.stage}] 完成`)
     } else if (type === 'stage_failed') {
-      message.error(`阶段 [${stageLabels[data.stage] || data.stage}] 失败: ${data.error}`)
+      getHolderMessage().error(`阶段 [${stageLabels[data.stage] || data.stage}] 失败: ${data.error}`)
       // Add error to logs
       setStageLogs(prev => ({
         ...prev,
@@ -259,15 +260,15 @@ const Pipeline = () => {
         ],
       }))
     } else if (type === 'waiting_approval') {
-      message.warning(`阶段 [${stageLabels[data.stage] || data.stage}] 等待审核`)
+      getHolderMessage().warning(`阶段 [${stageLabels[data.stage] || data.stage}] 等待审核`)
     } else if (type === 'pipeline_completed') {
-      message.success('流水线全部完成！')
+      getHolderMessage().success('流水线全部完成！')
       fetchPipelineList()
     } else if (type === 'pipeline_failed') {
-      message.error('流水线执行失败')
+      getHolderMessage().error('流水线执行失败')
       fetchPipelineList()
     } else if (type === 'pipeline_cancelled') {
-      message.info('流水线已取消')
+      getHolderMessage().info('流水线已取消')
       fetchPipelineList()
     }
 
@@ -305,14 +306,14 @@ const Pipeline = () => {
         feedback: approveNotes || undefined,
         selected_title_id: selectedTitleId,
       })
-      message.success(approved ? '已通过' : '已拒绝')
+      getHolderMessage().success(approved ? '已通过' : '已拒绝')
       setApproveModalVisible(false)
       refreshPipeline(pipeline.id)
       if (approved) {
         connectSSE(pipeline.id)
       }
     } catch (e) {
-      message.error('操作失败')
+      getHolderMessage().error('操作失败')
     } finally {
       setApproveLoading(false)
     }
@@ -322,11 +323,11 @@ const Pipeline = () => {
     if (!pipeline) return
     try {
       await pipelineApi.retry(pipeline.id, { stage_name: stageName })
-      message.info('正在重试...')
+      getHolderMessage().info('正在重试...')
       connectSSE(pipeline.id)
       refreshPipeline(pipeline.id)
     } catch (e) {
-      message.error('重试失败')
+      getHolderMessage().error('重试失败')
     }
   }
 
@@ -334,7 +335,7 @@ const Pipeline = () => {
     if (!pipeline) return
     try {
       await pipelineApi.cancel(pipeline.id)
-      message.info('已取消')
+      getHolderMessage().info('已取消')
       eventSourceRef.current?.close()
       setSseConnected(false)
       if (wsIsConnected) {
@@ -343,7 +344,7 @@ const Pipeline = () => {
       refreshPipeline(pipeline.id)
       fetchPipelineList()
     } catch (e) {
-      message.error('取消失败')
+      getHolderMessage().error('取消失败')
     }
   }
 

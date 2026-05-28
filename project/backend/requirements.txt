@@ -1,0 +1,58 @@
+# =============================================
+# Amazon 跨境电商智能运营 Agent - Python 依赖
+# =============================================
+
+# Web 框架
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+
+# 数据库
+sqlalchemy==2.0.23
+asyncpg==0.29.0
+aiosqlite==0.19.0
+alembic==1.13.0
+psycopg2-binary==2.9.9
+
+# Redis
+redis==5.0.1
+celery==5.3.6
+
+# 数据校验
+pydantic==2.5.2
+pydantic-settings==2.1.0
+
+# 认证
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# AI 服务
+anthropic==0.8.1
+openai==1.6.1
+
+# Agent 框架
+crewai==0.28.8
+crewai-tools==0.1.6
+langchain==0.1.20
+langchain-openai==0.1.8
+langchain-anthropic==0.1.13
+
+# 爬虫/采集
+selenium==4.16.0
+beautifulsoup4==4.12.2
+requests==2.31.0
+
+# 图片处理
+Pillow==10.1.0
+
+# 工具
+python-dotenv==1.0.0
+httpx==0.25.2
+aiofiles==23.2.1
+
+# 测试
+pytest==7.4.3
+pytest-asyncio==0.23.2
+
+# 日志
+loguru==0.7.2

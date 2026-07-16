@@ -96,6 +96,97 @@ export interface AlertListParams {
   limit?: number
 }
 
+export interface CompetitorAnalysisRequest {
+  source_url: string
+  asin?: string
+  sku?: string
+  competitor_limit?: number
+}
+
+export interface CompetitorProduct {
+  asin: string
+  sku?: string | null
+  title: string
+  url: string
+  brand?: string | null
+  image?: string | null
+  price?: number | null
+  currency?: string | null
+  rating?: number | null
+  review_count?: number | null
+  bsr?: number | null
+  bullet_points: string[]
+  similarity_score?: number
+}
+
+export interface CompetitorAnalysisDimensions {
+  pricing: {
+    source_price: number | null
+    average_competitor_price: number | null
+    min_competitor_price: number | null
+    max_competitor_price: number | null
+    source_vs_average_pct: number | null
+  }
+  ratings: {
+    source_rating: number | null
+    average_competitor_rating: number | null
+    highest_competitor_rating: number | null
+    source_vs_average: number | null
+  }
+  reviews: {
+    source_review_count: number | null
+    average_competitor_reviews: number | null
+    max_competitor_reviews: number | null
+    source_vs_average_pct: number | null
+  }
+  ranking: {
+    source_bsr: number | null
+    best_competitor_bsr: number | null
+    average_competitor_bsr: number | null
+    source_vs_best: number | null
+  }
+  content: {
+    source_title_length: number
+    average_competitor_title_length: number
+    source_bullet_count: number
+    average_competitor_bullet_count: number
+  }
+}
+
+export interface CompetitorAnalysisData {
+  source_product: CompetitorProduct
+  competitor_pool: Array<CompetitorProduct & { similarity_score: number }>
+  summary: {
+    competitor_count: number
+    average_price: number | null
+    min_price: number | null
+    max_price: number | null
+    average_rating: number | null
+    total_reviews: number
+    best_bsr: number | null
+  }
+  dimensions: CompetitorAnalysisDimensions
+  executive_summary: string
+  opportunities: string[]
+  risks: string[]
+  recommendations: string[]
+  metadata: {
+    source: 'pangolinfo'
+    query_keywords: string[]
+    generated_by: 'llm' | 'deterministic_fallback'
+    llm_provider: string
+    warnings: string[]
+    competitor_limit: number
+  }
+}
+
+export interface CompetitorAnalysisResponse {
+  code: number
+  message: string
+  data: CompetitorAnalysisData
+  timestamp?: string
+}
+
 const api = axios.create({
   baseURL: '/api/v1',
   timeout: 30000,
@@ -581,6 +672,15 @@ export const userApi = {
 export const systemApi = {
   getHealth: () => axios.get('/health').then(r => r.data),
   getMetrics: () => api.get('/metrics'),
+}
+
+export const competitorAnalysisApi = {
+  analyze: (data: CompetitorAnalysisRequest) =>
+    api.post<CompetitorAnalysisResponse, CompetitorAnalysisResponse, CompetitorAnalysisRequest>(
+      '/competitor-analysis/analyze',
+      data,
+      { timeout: 120000 },
+    ),
 }
 
 export default api

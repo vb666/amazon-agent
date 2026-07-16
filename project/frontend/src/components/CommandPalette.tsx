@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Modal, Input, Tag, Typography, Space, Empty } from 'antd'
 import {
-  DashboardOutlined, ShoppingOutlined, CloudUploadOutlined,
+  DashboardOutlined, ShoppingOutlined, FundProjectionScreenOutlined, CloudUploadOutlined,
   MonitorOutlined, ThunderboltOutlined, ShopOutlined,
   PlusOutlined, SearchOutlined, EditOutlined,
   PictureOutlined, SettingOutlined, TeamOutlined,
@@ -36,6 +36,7 @@ const CommandPalette = ({ open, onClose, onNavigate, onOpenShortcuts }: CommandP
     // Navigation
     { id: 'nav-dashboard', label: 'Dashboard', description: 'Go to dashboard', icon: <DashboardOutlined />, category: 'Navigation', shortcut: 'Ctrl+D', action: () => { onNavigate('/dashboard'); onClose() } },
     { id: 'nav-products', label: 'Products', description: 'Go to product center', icon: <ShoppingOutlined />, category: 'Navigation', shortcut: 'Ctrl+P', action: () => { onNavigate('/products'); onClose() } },
+    { id: 'nav-competitor-analysis', label: 'Competitor Analysis', description: 'Analyze Amazon competitors', icon: <FundProjectionScreenOutlined />, category: 'Navigation', action: () => { onNavigate('/competitor-analysis'); onClose() } },
     { id: 'nav-listings', label: 'Listings', description: 'Go to listing management', icon: <CloudUploadOutlined />, category: 'Navigation', shortcut: 'Ctrl+L', action: () => { onNavigate('/listings'); onClose() } },
     { id: 'nav-monitors', label: 'Monitors', description: 'Go to monitors', icon: <MonitorOutlined />, category: 'Navigation', shortcut: 'Ctrl+M', action: () => { onNavigate('/monitors'); onClose() } },
     { id: 'nav-pipeline', label: 'Pipeline', description: 'Go to pipeline', icon: <ThunderboltOutlined />, category: 'Navigation', action: () => { onNavigate('/pipeline'); onClose() } },

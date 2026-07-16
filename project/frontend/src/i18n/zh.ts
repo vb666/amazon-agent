@@ -19,6 +19,7 @@ const zh = {
     dashboard: '数据看板',
     pipeline: '智能流水线',
     products: '选品中心',
+    competitorAnalysis: '竞品分析',
     titles: '标题工坊',
     images: '图片工坊',
     listings: '上架管理',

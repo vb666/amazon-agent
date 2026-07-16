@@ -4,6 +4,7 @@ import { Layout, Menu, theme, Avatar, Dropdown, Space, Badge, Breadcrumb, Button
 import {
   DashboardOutlined,
   ShoppingOutlined,
+  FundProjectionScreenOutlined,
   EditOutlined,
   PictureOutlined,
   CloudUploadOutlined,
@@ -84,6 +85,7 @@ const MainLayout = () => {
     { key: '/dashboard', icon: <DashboardOutlined />, label: t.menu.dashboard },
     { key: '/pipeline', icon: <ThunderboltOutlined />, label: t.menu.pipeline },
     { key: '/products', icon: <ShoppingOutlined />, label: t.menu.products },
+    { key: '/competitor-analysis', icon: <FundProjectionScreenOutlined />, label: t.menu.competitorAnalysis },
     { key: '/titles', icon: <EditOutlined />, label: t.menu.titles },
     { key: '/images', icon: <PictureOutlined />, label: t.menu.images },
     { key: '/listings', icon: <CloudUploadOutlined />, label: t.menu.listings },
@@ -104,6 +106,7 @@ const MainLayout = () => {
     '/dashboard': t.menu.dashboard,
     '/pipeline': t.menu.pipeline,
     '/products': t.menu.products,
+    '/competitor-analysis': t.menu.competitorAnalysis,
     '/titles': t.menu.titles,
     '/images': t.menu.images,
     '/listings': t.menu.listings,

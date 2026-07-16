@@ -24,7 +24,7 @@ class CrewService:
     
     def _check_api_key(self) -> bool:
         """检查是否配置了 API Key"""
-        return bool(settings.MIMO_API_KEY or settings.OPENAI_API_KEY or settings.CLAUDE_API_KEY)
+        return bool(settings.DEEPSEEK_API_KEY or settings.MIMO_API_KEY or settings.OPENAI_API_KEY or settings.CLAUDE_API_KEY)
     
     async def research_product(
         self,

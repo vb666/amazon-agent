@@ -7,6 +7,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Products = lazy(() => import('./pages/Products'))
+const CompetitorAnalysis = lazy(() => import('./pages/CompetitorAnalysis'))
 const Titles = lazy(() => import('./pages/Titles'))
 const Images = lazy(() => import('./pages/Images'))
 const Listings = lazy(() => import('./pages/Listings'))
@@ -27,6 +28,7 @@ function App() {
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="pipeline" element={<Pipeline />} />
             <Route path="products" element={<Products />} />
+            <Route path="competitor-analysis" element={<CompetitorAnalysis />} />
             <Route path="titles" element={<Titles />} />
             <Route path="images" element={<Images />} />
             <Route path="listings" element={<Listings />} />

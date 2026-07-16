@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 1440
     
     # AI 服务配置 - 小米 MiMo
+    DEEPSEEK_API_KEY: Optional[str] = None
+    DEEPSEEK_API_BASE: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-v4-flash"
+
     MIMO_API_KEY: Optional[str] = None
     MIMO_API_BASE: str = "https://platform.xiaomimimo.com/v1"
     MIMO_MODEL: str = "mimo-1"
@@ -118,6 +122,13 @@ class Settings(BaseSettings):
     # 采集配置
     CRAWLER_TIMEOUT: int = 30
     CRAWLER_MAX_RETRIES: int = 3
+
+    # Pangolinfo Amazon Scrape API
+    # The value is a server-side Bearer token; it is never sent to the frontend.
+    PANGOLINFO_API_KEY: Optional[str] = None
+    PANGOLINFO_API_BASE: str = "https://scrapeapi.pangolinfo.com/api/v1"
+    PANGOLINFO_TIMEOUT: int = 90
+    PANGOLINFO_ZIPCODE: str = "10041"
     
     # RPA 配置
     RPA_HEADLESS: bool = False

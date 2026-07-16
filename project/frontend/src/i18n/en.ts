@@ -19,6 +19,7 @@ const en = {
     dashboard: 'Dashboard',
     pipeline: 'Pipeline',
     products: 'Products',
+    competitorAnalysis: 'Competitor Analysis',
     titles: 'Titles',
     images: 'Images',
     listings: 'Listings',

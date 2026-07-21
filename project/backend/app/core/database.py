@@ -10,9 +10,19 @@ from app.core.config import settings
 # 创建异步引擎（开发模式使用 SQLite 作为后备）
 import os
 
+
+def _get_sqlite_path() -> str:
+    configured_path = settings.SQLITE_DATABASE_PATH or os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "data",
+        "amazon_agent.db",
+    )
+    return os.path.abspath(os.path.expanduser(configured_path))
+
+
 if settings.DATABASE_TYPE == "sqlite":
     # 显式使用 SQLite
-    sqlite_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "amazon_agent.db")
+    sqlite_path = _get_sqlite_path()
     os.makedirs(os.path.dirname(sqlite_path), exist_ok=True)
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{sqlite_path}",
@@ -30,7 +40,7 @@ else:
         )
     except Exception:
         # PostgreSQL 不可用时，使用 SQLite
-        sqlite_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "amazon_agent.db")
+        sqlite_path = _get_sqlite_path()
         os.makedirs(os.path.dirname(sqlite_path), exist_ok=True)
         engine = create_async_engine(
             f"sqlite+aiosqlite:///{sqlite_path}",

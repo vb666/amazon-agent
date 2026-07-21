@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from loguru import logger
 
+from app.core.exceptions import BusinessLogicError
 from app.models.listing import Listing
 
 
@@ -114,31 +115,12 @@ class ListingService:
     
     @staticmethod
     async def publish_listing(db: AsyncSession, listing_id: int) -> Optional[Listing]:
-        """发布上架"""
+        """拒绝执行尚未接入真实 Amazon 适配器的发布操作。"""
         listing = await ListingService.get_listing(db, listing_id)
         if not listing or listing.status not in ["approved", "failed"]:
             return None
-        
-        listing.status = "publishing"
-        await db.flush()
-        
-        # TODO: 调用 RPA 执行实际上架操作
-        try:
-            # 模拟上架成功
-            listing.status = "published"
-            listing.published_at = datetime.utcnow()
-            listing.amazon_asin = "B0XXXXXXXX"  # 模拟 ASIN
-            listing.amazon_url = f"https://www.amazon.com/dp/{listing.amazon_asin}"
-            
-            await db.flush()
-            await db.refresh(listing)
-            logger.info(f"上架成功: {listing_id}, ASIN: {listing.amazon_asin}")
-            
-        except Exception as e:
-            listing.status = "failed"
-            listing.error_message = str(e)
-            listing.retry_count += 1
-            await db.flush()
-            logger.error(f"上架失败: {listing_id}, 错误: {e}")
-        
-        return listing
+
+        raise BusinessLogicError(
+            message="Amazon Listing 发布执行器尚未接入，未修改上架状态",
+            code=501,
+        )

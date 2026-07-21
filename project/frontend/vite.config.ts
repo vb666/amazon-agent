@@ -1,31 +1,23 @@
-import { defineConfig, type PluginOption } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import viteCompression from 'vite-plugin-compression'
 import path from 'path'
 
-// Lazy-load vite-plugin-compression to avoid warnings when not installed
-async function compressionPlugin(): Promise<PluginOption[]> {
-  try {
-    const mod = await import('vite-plugin-compression')
-    const viteCompression = mod.default ?? mod
-    return [
-      viteCompression({
-        algorithm: 'gzip',
-        ext: '.gz',
-        threshold: 1024,
-      }),
-    ]
-  } catch {
-    return []
-  }
-}
-
-export default defineConfig(async ({ mode }) => {
+export default defineConfig(({ mode }) => {
   const isProd = mode === 'production'
 
   return {
     plugins: [
       react(),
-      ...(isProd ? await compressionPlugin() : []),
+      ...(isProd
+        ? [
+            viteCompression({
+              algorithm: 'gzip',
+              ext: '.gz',
+              threshold: 1024,
+            }),
+          ]
+        : []),
     ],
     resolve: {
       alias: {

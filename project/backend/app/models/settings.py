@@ -2,10 +2,11 @@
 系统设置模型
 """
 
-from sqlalchemy import Column, BigInteger, String, Text, TIMESTAMP
+from sqlalchemy import Column, String, Text, TIMESTAMP
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class SystemSettings(Base):
@@ -13,7 +14,7 @@ class SystemSettings(Base):
 
     __tablename__ = "system_settings"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     category = Column(String(50), nullable=False, unique=True, comment="设置类别：ai/proxy/notify/monitor")
     data = Column(Text, comment="JSON 格式的设置数据")
     updated_at = Column(TIMESTAMP, server_default=func.now(), onupdate=func.now())

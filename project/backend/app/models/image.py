@@ -7,6 +7,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class Image(Base):
@@ -14,7 +15,7 @@ class Image(Base):
     
     __tablename__ = "images"
     
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     sku_id = Column(BigInteger, ForeignKey("skus.id"), nullable=False, comment="所属SKU")
     type = Column(String(20), nullable=False, comment="图片类型：main/scene/info/size/a_plus")
     url = Column(String(500), nullable=False, comment="图片URL")

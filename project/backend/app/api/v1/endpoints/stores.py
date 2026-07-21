@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.core.exceptions import NotFoundError, DuplicateError
+from app.core.exceptions import NotFoundError, DuplicateError, BusinessLogicError
 from app.models.user import User
 from app.models.store import Store
 from app.schemas.common import ResponseModel, success_response
@@ -148,5 +148,7 @@ async def test_store_connection(
     if not store:
         raise NotFoundError("店铺")
 
-    # TODO: 实际测试 Amazon API 连接
-    return success_response(data={"success": True, "message": "连接测试成功"})
+    raise BusinessLogicError(
+        message="Amazon 店铺连接测试尚未接入，未执行真实验证",
+        code=501,
+    )

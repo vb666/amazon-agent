@@ -116,5 +116,4 @@ def test_competitor_analysis_requires_authentication(client):
         "/api/v1/competitor-analysis/analyze",
         json={"source_url": "https://www.amazon.com/dp/B0ABC12345"},
     )
-    # HTTPBearer's default missing-credentials response is 403 in this app.
-    assert response.status_code == 403
+    assert response.status_code == 401

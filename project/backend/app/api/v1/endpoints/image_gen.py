@@ -18,19 +18,52 @@ class GenerateImageRequest(BaseModel):
     """生成图片请求"""
     prompt: str = Field(..., description="图片描述")
     negative_prompt: str = Field("", description="负面提示词")
-    width: int = Field(1024, description="图片宽度")
-    height: int = Field(1024, description="图片高度")
+    width: int = Field(1024, ge=64, le=4096, description="图片宽度")
+    height: int = Field(1024, ge=64, le=4096, description="图片高度")
     num_images: int = Field(1, ge=1, le=4, description="生成数量")
 
 
-class ProductImageRequest(BaseModel):
-    """商品图片请求"""
-    product_name: str = Field(..., description="产品名称")
-    product_type: str = Field(..., description="产品类型")
-    image_type: str = Field("main", description="图片类型: main/scene/info")
-    color: str = Field("white", description="背景颜色")
-    style: str = Field("modern", description="风格")
-    features: Optional[List[str]] = Field(None, description="卖点列表（信息图用）")
+class AgentImageRequest(BaseModel):
+    """LangGraph 商业生图套图请求。"""
+
+    product_name: str = Field(..., min_length=1, description="商品名称")
+    product_type: str = Field(..., min_length=1, description="商品类型")
+    image_types: List[str] = Field(
+        default_factory=lambda: ["main", "scene", "info"],
+        description="套图类型: main/scene/info/size/a_plus",
+    )
+    color: str = Field("white", description="商品颜色")
+    style: str = Field("modern", description="视觉风格")
+    scene: str = Field("home", description="场景")
+    marketplace: str = Field("amazon_us", description="目标平台")
+    language: str = Field("en", description="图片文案语言")
+    product_brief: str = Field("", description="产品 brief")
+    negative_prompt: str = Field("", description="全局负面提示词")
+    features: Optional[List[str]] = Field(None, description="商品卖点")
+    counts: Optional[dict[str, int]] = Field(None, description="每个模块生成数量")
+    max_retries: int = Field(1, ge=0, le=3, description="模块生成或质检失败后的重试次数")
+
+
+@router.post(
+    "/agent",
+    response_model=ResponseModel,
+    summary="LangGraph 商品套图",
+    description="按主图、场景图、信息图等节点编排生成商品套图，并返回确定性质检结果",
+)
+async def generate_agent_images(
+    request: AgentImageRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """执行可选 LangGraph 编排；旧生图接口不受影响。"""
+    from app.services.image_agent_graph import image_agent_graph
+
+    try:
+        result = await image_agent_graph.run(request.model_dump())
+        return success_response(data=result)
+    except (ValueError, TypeError) as exc:
+        raise BusinessLogicError(message=str(exc), code=422)
+    except Exception as exc:
+        raise BusinessLogicError(message=str(exc))
 
 
 @router.post(
@@ -62,105 +95,6 @@ async def generate_image(
         return success_response(data={
             "images": image_paths,
             "count": len(image_paths)
-        })
-    except Exception as e:
-        raise BusinessLogicError(message=str(e))
-
-
-@router.post(
-    "/product",
-    response_model=ResponseModel,
-    summary="生成商品图片",
-    description="根据商品信息生成主图/场景图/信息图",
-)
-async def generate_product_image(
-    request: ProductImageRequest,
-    current_user: User = Depends(get_current_user)
-):
-    """
-    生成商品图片
-
-    支持主图、场景图、信息图
-    """
-    from app.services.image_gen_service import image_gen_service
-    
-    try:
-        if request.image_type == "main":
-            image_path = await image_gen_service.generate_product_main_image(
-                product_name=request.product_name,
-                product_type=request.product_type,
-                color=request.color,
-                style=request.style
-            )
-        elif request.image_type == "scene":
-            image_path = await image_gen_service.generate_product_scene_image(
-                product_name=request.product_name,
-                scene=request.style,
-                style=request.style
-            )
-        elif request.image_type == "info":
-            features = request.features or ["High Quality", "Durable", "Modern Design"]
-            image_path = await image_gen_service.generate_info_graphic(
-                product_name=request.product_name,
-                features=features,
-                style=request.style
-            )
-        else:
-            raise BusinessLogicError(message=f"不支持的图片类型: {request.image_type}")
-
-        return success_response(data={
-            "image_path": image_path,
-            "image_type": request.image_type
-        })
-    except BusinessLogicError:
-        raise
-    except Exception as e:
-        raise BusinessLogicError(message=str(e))
-
-
-@router.post(
-    "/batch",
-    response_model=ResponseModel,
-    summary="批量生成商品图片",
-    description="一键生成主图+场景图+信息图三类商品图片",
-)
-async def batch_generate_product_images(
-    product_name: str,
-    product_type: str,
-    current_user: User = Depends(get_current_user)
-):
-    """
-    批量生成商品图片（主图+场景图+信息图）
-    """
-    from app.services.image_gen_service import image_gen_service
-    
-    try:
-        results = {}
-        
-        # 生成主图
-        main_image = await image_gen_service.generate_product_main_image(
-            product_name=product_name,
-            product_type=product_type
-        )
-        results["main"] = main_image
-        
-        # 生成场景图
-        scene_image = await image_gen_service.generate_product_scene_image(
-            product_name=product_name,
-            scene="kitchen"
-        )
-        results["scene"] = scene_image
-        
-        # 生成信息图
-        info_image = await image_gen_service.generate_info_graphic(
-            product_name=product_name,
-            features=["Premium Quality", "Modern Design", "Easy to Use"]
-        )
-        results["info"] = info_image
-
-        return success_response(data={
-            "images": results,
-            "count": len(results)
         })
     except Exception as e:
         raise BusinessLogicError(message=str(e))

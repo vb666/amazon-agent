@@ -12,12 +12,23 @@ from app.core.database import async_session_factory
 from app.models.operation_log import OperationLog
 
 
-# 后台写入队列
-_log_queue: asyncio.Queue = asyncio.Queue(maxsize=10000)
+# The queue must belong to the loop that owns the current app lifespan.  A
+# module-level asyncio.Queue otherwise leaks across TestClient event loops.
+_log_queue: Optional[asyncio.Queue] = None
+_queue_loop: Optional[asyncio.AbstractEventLoop] = None
 _background_task: Optional[asyncio.Task] = None
 
 
-async def _process_log_queue():
+def _get_log_queue() -> asyncio.Queue:
+    global _log_queue, _queue_loop
+    loop = asyncio.get_running_loop()
+    if _log_queue is None or _queue_loop is not loop:
+        _log_queue = asyncio.Queue(maxsize=10000)
+        _queue_loop = loop
+    return _log_queue
+
+
+async def _process_log_queue(log_queue: asyncio.Queue):
     """后台任务：从队列中取出日志并批量写入数据库"""
     batch: list[dict] = []
     flush_interval = 2.0  # 每2秒刷一次
@@ -26,12 +37,12 @@ async def _process_log_queue():
         try:
             # 尝试批量收集
             try:
-                item = await asyncio.wait_for(_log_queue.get(), timeout=flush_interval)
+                item = await asyncio.wait_for(log_queue.get(), timeout=flush_interval)
                 batch.append(item)
                 # 尝试再取几个，最多批量50条
                 for _ in range(49):
                     try:
-                        item = _log_queue.get_nowait()
+                        item = log_queue.get_nowait()
                         batch.append(item)
                     except asyncio.QueueEmpty:
                         break
@@ -67,16 +78,18 @@ def start_audit_worker():
     """启动审计日志后台写入任务（在应用启动时调用）"""
     global _background_task
     if _background_task is None or _background_task.done():
-        _background_task = asyncio.create_task(_process_log_queue())
+        _background_task = asyncio.create_task(_process_log_queue(_get_log_queue()))
         logger.info("审计日志后台写入任务已启动")
 
 
 def stop_audit_worker():
     """停止审计日志后台写入任务（在应用关闭时调用）"""
-    global _background_task
+    global _background_task, _log_queue, _queue_loop
     if _background_task and not _background_task.done():
         _background_task.cancel()
         _background_task = None
+        _log_queue = None
+        _queue_loop = None
         logger.info("审计日志后台写入任务已停止")
 
 
@@ -112,7 +125,7 @@ async def log_operation(
     }
 
     try:
-        _log_queue.put_nowait(log_data)
+        _get_log_queue().put_nowait(log_data)
     except asyncio.QueueFull:
         logger.warning("审计日志队列已满，丢弃日志")
 

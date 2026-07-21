@@ -2,11 +2,12 @@
 操作日志审计模型
 """
 
-from sqlalchemy import Column, BigInteger, String, TIMESTAMP, Index
+from sqlalchemy import JSON, Column, Index, String, TIMESTAMP
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class OperationLog(Base):
@@ -14,12 +15,12 @@ class OperationLog(Base):
 
     __tablename__ = "operation_logs"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     user_id = Column(String(50), nullable=False, comment="用户ID")
     action = Column(String(50), nullable=False, comment="操作类型：CREATE/UPDATE/DELETE/LOGIN/LOGOUT")
     resource_type = Column(String(100), nullable=False, comment="资源类型（请求路径）")
     resource_id = Column(String(100), nullable=True, comment="资源ID")
-    details = Column(JSONB, nullable=True, comment="操作详情（JSON格式）")
+    details = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True, comment="操作详情（JSON格式）")
     ip_address = Column(String(50), nullable=True, comment="客户端IP")
     user_agent = Column(String(500), nullable=True, comment="浏览器User-Agent")
     created_at = Column(TIMESTAMP, server_default=func.now(), nullable=False, comment="操作时间")

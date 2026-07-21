@@ -2,12 +2,13 @@
 监控记录模型
 """
 
-from sqlalchemy import Column, BigInteger, String, Boolean, TIMESTAMP, ForeignKey, Index
+from sqlalchemy import JSON, BigInteger, Boolean, Column, ForeignKey, Index, String, TIMESTAMP
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class Monitor(Base):
@@ -15,11 +16,11 @@ class Monitor(Base):
 
     __tablename__ = "monitors"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     sku_id = Column(BigInteger, ForeignKey("skus.id"), nullable=False, comment="所属SKU")
     type = Column(String(20), nullable=False, comment="监控类型：inventory/price/review/bsr")
-    value = Column(JSONB, comment="监控值")
-    threshold = Column(JSONB, comment="告警阈值")
+    value = Column(JSON().with_variant(JSONB, "postgresql"), comment="监控值")
+    threshold = Column(JSON().with_variant(JSONB, "postgresql"), comment="告警阈值")
     is_alerted = Column(Boolean, default=False, comment="是否已告警")
     alerted_at = Column(TIMESTAMP, comment="告警时间")
     status = Column(String(20), default="active", comment="告警状态：active/acknowledged/dismissed/escalated")

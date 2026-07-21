@@ -22,6 +22,8 @@ import {
   TeamOutlined,
   SearchOutlined,
   QuestionCircleOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
 } from '@ant-design/icons'
 import type { MenuProps } from 'antd'
 import { useTheme } from '../contexts/ThemeContext'
@@ -39,7 +41,8 @@ const { Header, Sider, Content } = Layout
 type MenuItem = Required<MenuProps>['items'][number]
 
 const MainLayout = () => {
-  const [collapsed, setCollapsed] = useState(false)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches)
+  const [collapsed, setCollapsed] = useState(() => window.matchMedia('(max-width: 767px)').matches)
   const navigate = useNavigate()
   const location = useLocation()
   const { theme: currentTheme, toggleTheme } = useTheme()
@@ -169,6 +172,9 @@ const MainLayout = () => {
 
   const onMenuClick = (info: { key: string }) => {
     navigate(info.key)
+    if (isMobile) {
+      setCollapsed(true)
+    }
   }
 
   const handleLogout = () => {
@@ -195,6 +201,15 @@ const MainLayout = () => {
         collapsible
         collapsed={collapsed}
         onCollapse={setCollapsed}
+        breakpoint="md"
+        collapsedWidth={isMobile ? 0 : 80}
+        trigger={isMobile ? null : undefined}
+        onBreakpoint={(broken) => {
+          setIsMobile(broken)
+          if (broken) {
+            setCollapsed(true)
+          }
+        }}
         theme="dark"
         style={{
           overflow: 'auto',
@@ -203,6 +218,7 @@ const MainLayout = () => {
           left: 0,
           top: 0,
           bottom: 0,
+          zIndex: 200,
           background: currentTheme === 'dark' ? '#1a1a2e' : undefined,
         }}
       >
@@ -236,10 +252,22 @@ const MainLayout = () => {
           style={{ borderRight: 0 }}
         />
       </Sider>
-      <Layout style={{ marginLeft: collapsed ? 80 : 200, transition: 'all 0.2s' }}>
+      {isMobile && !collapsed && (
+        <div
+          aria-hidden="true"
+          onClick={() => setCollapsed(true)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 199,
+            background: 'rgba(0, 0, 0, 0.35)',
+          }}
+        />
+      )}
+      <Layout style={{ marginLeft: isMobile ? 0 : collapsed ? 80 : 200, transition: 'all 0.2s' }}>
         <Header
           style={{
-            padding: '0 24px',
+            padding: isMobile ? '0 12px' : '0 24px',
             background: colorBgContainer,
             display: 'flex',
             alignItems: 'center',
@@ -250,38 +278,50 @@ const MainLayout = () => {
             zIndex: 100,
           }}
         >
-          <Breadcrumb items={breadcrumbItems} />
-          <Space size="middle">
-            <Tooltip title="Search (Ctrl+K)">
+          <Space size="small" style={{ minWidth: 0 }}>
+            {isMobile && (
               <Button
                 type="text"
-                icon={<SearchOutlined />}
-                onClick={() => setCommandPaletteOpen(true)}
-                style={{ fontSize: 16 }}
+                aria-label={collapsed ? 'Open navigation' : 'Close navigation'}
+                icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                onClick={toggleSidebar}
               />
-            </Tooltip>
-            <Tooltip title="Keyboard Shortcuts (Ctrl+/)">
+            )}
+            <Breadcrumb items={breadcrumbItems} style={{ whiteSpace: 'nowrap' }} />
+          </Space>
+          <Space size={isMobile ? 'small' : 'middle'}>
+            <Space size="middle" style={{ display: isMobile ? 'none' : 'flex' }}>
+              <Tooltip title="Search (Ctrl+K)">
+                <Button
+                  type="text"
+                  icon={<SearchOutlined />}
+                  onClick={() => setCommandPaletteOpen(true)}
+                  style={{ fontSize: 16 }}
+                />
+              </Tooltip>
+              <Tooltip title="Keyboard Shortcuts (Ctrl+/)">
+                <Button
+                  type="text"
+                  icon={<QuestionCircleOutlined />}
+                  onClick={() => setShortcutsHelpOpen(true)}
+                  style={{ fontSize: 16 }}
+                />
+              </Tooltip>
               <Button
                 type="text"
-                icon={<QuestionCircleOutlined />}
-                onClick={() => setShortcutsHelpOpen(true)}
+                icon={<GlobalOutlined />}
+                onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}
                 style={{ fontSize: 16 }}
+              >
+                {language === 'zh' ? 'EN' : '中'}
+              </Button>
+              <Button
+                type="text"
+                icon={currentTheme === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+                onClick={toggleTheme}
+                style={{ fontSize: 18 }}
               />
-            </Tooltip>
-            <Button
-              type="text"
-              icon={<GlobalOutlined />}
-              onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}
-              style={{ fontSize: 16 }}
-            >
-              {language === 'zh' ? 'EN' : '中'}
-            </Button>
-            <Button
-              type="text"
-              icon={currentTheme === 'dark' ? <SunOutlined /> : <MoonOutlined />}
-              onClick={toggleTheme}
-              style={{ fontSize: 18 }}
-            />
+            </Space>
             <Popover
               content={
                 <div style={{ width: 320, maxHeight: 400, overflow: 'auto' }}>
@@ -360,15 +400,15 @@ const MainLayout = () => {
             >
               <Space style={{ cursor: 'pointer' }}>
                 <Avatar icon={<UserOutlined />} />
-                <span>Admin</span>
+                {!isMobile && <span>Admin</span>}
               </Space>
             </Dropdown>
           </Space>
         </Header>
         <Content
           style={{
-            margin: '24px 16px',
-            padding: 24,
+            margin: isMobile ? '12px 8px' : '24px 16px',
+            padding: isMobile ? 12 : 24,
             background: currentTheme === 'dark' ? '#16213e' : colorBgContainer,
             borderRadius: borderRadiusLG,
             minHeight: 280,

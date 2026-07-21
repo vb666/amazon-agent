@@ -46,6 +46,7 @@ class Settings(BaseSettings):
 
     # 数据库类型：postgresql 或 sqlite
     DATABASE_TYPE: str = "postgresql"
+    SQLITE_DATABASE_PATH: Optional[str] = None
     
     # 数据库配置
     DATABASE_HOST: str = "localhost"
@@ -60,6 +61,14 @@ class Settings(BaseSettings):
     
     @property
     def DATABASE_URL_SYNC(self) -> str:
+        if self.DATABASE_TYPE == "sqlite":
+            sqlite_path = self.SQLITE_DATABASE_PATH or os.path.join(
+                BASE_DIR,
+                "data",
+                "amazon_agent.db",
+            )
+            normalized_path = os.path.abspath(os.path.expanduser(sqlite_path)).replace("\\", "/")
+            return f"sqlite:///{normalized_path}"
         return f"postgresql://{self.DATABASE_USER}:{self.DATABASE_PASSWORD}@{self.DATABASE_HOST}:{self.DATABASE_PORT}/{self.DATABASE_NAME}"
     
     # Redis 配置
@@ -105,6 +114,7 @@ class Settings(BaseSettings):
     VOLCENGINE_API_BASE: str = "https://ark.cn-beijing.volces.com/api/v3"
     VOLCENGINE_IMAGE_MODEL: str = "doubao-seedream-5-0-260128"
     VOLCENGINE_LITE_MODEL: str = "doubao-seed-2-0-lite-260428"
+    GENERATED_IMAGES_DIR: str = os.path.join(BASE_DIR, "generated_images")
     
     # 备用 AI 配置
     CLAUDE_API_KEY: Optional[str] = None

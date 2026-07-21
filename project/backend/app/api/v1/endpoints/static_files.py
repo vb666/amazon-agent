@@ -8,10 +8,12 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from app.core.config import settings
+
 router = APIRouter()
 
 # 图片生成目录
-GENERATED_IMAGES_DIR = Path(r"F:\ai-demo\agent\project\backend\generated_images")
+GENERATED_IMAGES_DIR = Path(settings.GENERATED_IMAGES_DIR)
 
 
 def _validate_filename(filename: str) -> str:
@@ -34,7 +36,9 @@ async def get_generated_image(filename: str):
     filepath = (GENERATED_IMAGES_DIR / safe_filename).resolve()
 
     # Ensure resolved path is still within the allowed directory
-    if not str(filepath).startswith(str(GENERATED_IMAGES_DIR.resolve())):
+    try:
+        filepath.relative_to(GENERATED_IMAGES_DIR.resolve())
+    except ValueError:
         raise HTTPException(status_code=403, detail="访问被拒绝")
 
     if not filepath.exists():

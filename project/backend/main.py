@@ -424,6 +424,9 @@ def _rate_limit_response(limit: int, retry_after: int, scope: str):
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
+    if settings.APP_ENV == "test":
+        return await call_next(request)
+
     path = request.url.path
     client_ip = request.client.host if request.client else "unknown"
 

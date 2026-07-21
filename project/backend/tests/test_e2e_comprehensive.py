@@ -12,11 +12,6 @@ Covers all major API features:
   h) Health & metrics
 
 Each test is independent. Uses session-scoped fixtures for performance.
-
-NOTE: Some tests are marked xfail due to known SQLite limitations:
-  - BigInteger PKs lack autoincrement
-  - JSONB columns are unsupported
-  - Stores schema mismatch (missing api_key, api_secret columns in seed)
 """
 
 import uuid
@@ -38,13 +33,10 @@ def _uid():
 # ---------------------------------------------------------------------------
 
 @pytest.fixture(scope="session")
-def client():
+def client(test_database_path):
     """Session-scoped TestClient. Starts app lifespan once for all tests."""
     from main import app
     with TestClient(app) as c:
-        # Fix SQLite BigInteger issue after init_db() runs in lifespan
-        from tests.conftest import _fix_sqlite_users_table
-        _fix_sqlite_users_table()
         yield c
 
 
@@ -72,8 +64,7 @@ def viewer_auth_headers(client, auth_headers):
         json={"username": username, "password": password, "role": "viewer"},
         headers=auth_headers,
     )
-    if resp.status_code != 200:
-        pytest.skip(f"Cannot create viewer user: {resp.status_code} {resp.text[:200]}")
+    assert resp.status_code == 200, resp.text
     user_id = resp.json()["data"]["id"]
 
     # Login as viewer
@@ -81,8 +72,7 @@ def viewer_auth_headers(client, auth_headers):
         "/api/v1/auth/login",
         json={"username": username, "password": password},
     )
-    if login_resp.status_code != 200:
-        pytest.skip(f"Cannot login as viewer: {login_resp.status_code}")
+    assert login_resp.status_code == 200, login_resp.text
     token = login_resp.json()["data"]["access_token"]
 
     yield {"Authorization": f"Bearer {token}"}
@@ -323,10 +313,6 @@ class TestListingFlow:
         assert data["code"] == 200
         assert data["data"]["id"] == 1
 
-    @pytest.mark.xfail(
-        reason="Listing create may fail in SQLite due to ForeignKey constraints on sku_id",
-        strict=False,
-    )
     def test_create_listing(self, client, auth_headers):
         """POST /api/v1/listings creates a new listing."""
         resp = client.post(
@@ -339,25 +325,26 @@ class TestListingFlow:
         assert data["code"] == 200
         assert data["data"]["sku_id"] == 1
 
-    @pytest.mark.xfail(
-        reason="Listing approve requires pending_review status, may fail in SQLite",
-        strict=False,
-    )
-    def test_approve_listing(self, client, auth_headers):
-        """PUT /api/v1/listings/{id}/approve transitions listing status."""
-        import sqlite3, os
-        db_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "data", "amazon_agent.db",
+    def test_create_listing_rejects_unimplemented_auto_publish(self, client, auth_headers):
+        """Auto-publish must fail explicitly until its executor is implemented."""
+        resp = client.post(
+            "/api/v1/listings",
+            json={"sku_id": 1, "auto_publish": True},
+            headers=auth_headers,
         )
+        assert resp.status_code == 501
+
+    def test_approve_listing(self, client, auth_headers, test_database_path):
+        """PUT /api/v1/listings/{id}/approve transitions listing status."""
+        import sqlite3
+        db_path = str(test_database_path)
         # Create a listing and set it to pending_review
         create_resp = client.post(
             "/api/v1/listings",
             json={"sku_id": 1},
             headers=auth_headers,
         )
-        if create_resp.status_code != 200:
-            pytest.skip("Cannot create listing in SQLite environment")
+        assert create_resp.status_code == 200
         listing_id = create_resp.json()["data"]["id"]
 
         # Force status to pending_review via direct DB
@@ -373,25 +360,19 @@ class TestListingFlow:
             headers=auth_headers,
         )
         assert resp.status_code == 200
+        detail = client.get(f"/api/v1/listings/{listing_id}", headers=auth_headers)
+        assert detail.json()["data"]["status"] == "approved"
 
-    @pytest.mark.xfail(
-        reason="Listing reject requires pending_review status, may fail in SQLite",
-        strict=False,
-    )
-    def test_reject_listing(self, client, auth_headers):
+    def test_reject_listing(self, client, auth_headers, test_database_path):
         """PUT /api/v1/listings/{id}/reject transitions listing status."""
-        import sqlite3, os
-        db_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "data", "amazon_agent.db",
-        )
+        import sqlite3
+        db_path = str(test_database_path)
         create_resp = client.post(
             "/api/v1/listings",
             json={"sku_id": 1},
             headers=auth_headers,
         )
-        if create_resp.status_code != 200:
-            pytest.skip("Cannot create listing in SQLite environment")
+        assert create_resp.status_code == 200
         listing_id = create_resp.json()["data"]["id"]
 
         conn = sqlite3.connect(db_path)
@@ -406,25 +387,19 @@ class TestListingFlow:
             headers=auth_headers,
         )
         assert resp.status_code == 200
+        detail = client.get(f"/api/v1/listings/{listing_id}", headers=auth_headers)
+        assert detail.json()["data"]["status"] == "rejected"
 
-    @pytest.mark.xfail(
-        reason="Listing publish requires Celery worker and approved status",
-        strict=False,
-    )
-    def test_publish_listing(self, client, auth_headers):
+    def test_publish_listing(self, client, auth_headers, test_database_path):
         """POST /api/v1/listings/{id}/publish submits for publishing."""
-        import sqlite3, os
-        db_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "data", "amazon_agent.db",
-        )
+        import sqlite3
+        db_path = str(test_database_path)
         create_resp = client.post(
             "/api/v1/listings",
             json={"sku_id": 1},
             headers=auth_headers,
         )
-        if create_resp.status_code != 200:
-            pytest.skip("Cannot create listing in SQLite environment")
+        assert create_resp.status_code == 200
         listing_id = create_resp.json()["data"]["id"]
 
         conn = sqlite3.connect(db_path)
@@ -437,7 +412,7 @@ class TestListingFlow:
             f"/api/v1/listings/{listing_id}/publish",
             headers=auth_headers,
         )
-        assert resp.status_code in (200, 500)
+        assert resp.status_code == 501
 
     def test_export_listings_csv(self, client, auth_headers):
         """GET /api/v1/listings/export returns CSV content."""
@@ -445,10 +420,6 @@ class TestListingFlow:
         assert resp.status_code == 200
         assert resp.content
 
-    @pytest.mark.xfail(
-        reason="listings.py missing HTTPException import causes NameError on 404 path",
-        strict=False,
-    )
     def test_get_nonexistent_listing(self, client, auth_headers):
         """GET /api/v1/listings/999999 returns 404."""
         resp = client.get("/api/v1/listings/999999", headers=auth_headers)
@@ -499,10 +470,6 @@ class TestDashboard:
         assert data["code"] == 200
         assert isinstance(data["data"], list)
 
-    @pytest.mark.xfail(
-        reason="Inventory trend uses JSONB operations incompatible with SQLite",
-        strict=False,
-    )
     def test_inventory_trend(self, client, auth_headers):
         """GET /api/v1/dashboard/inventory-trend returns trend data."""
         resp = client.get(
@@ -539,10 +506,6 @@ class TestDashboard:
 class TestPipeline:
     """Pipeline start, status, list."""
 
-    @pytest.mark.xfail(
-        reason="Pipeline start queries stores with api_key column missing in SQLite seed schema",
-        strict=False,
-    )
     def test_start_pipeline_with_keyword(self, client, auth_headers):
         """POST /api/v1/pipeline/start with keyword input creates a pipeline."""
         resp = client.post(

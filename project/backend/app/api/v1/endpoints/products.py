@@ -5,7 +5,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from loguru import logger
@@ -15,8 +15,9 @@ from app.core.security import get_current_user, require_role
 from app.core.exceptions import NotFoundError, BusinessLogicError
 from app.models.user import User
 from app.models.product import Product
-from app.schemas.common import ResponseModel, TaskResponse, success_response, paginated_response
-from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, CrawlRequest
+from app.models.pipeline import Pipeline
+from app.schemas.common import ResponseModel, success_response, paginated_response
+from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse
 from app.schemas.import_data import ImportResult, ImportError, ProductImportRow, ImportPreview
 from app.utils.export import create_csv_response, generate_csv_filename
 from app.utils.import_utils import (
@@ -353,37 +354,16 @@ async def delete_product(
     if not product:
         raise NotFoundError("商品")
 
+    # Keep pipeline history while removing its reference to the product.
+    await db.execute(
+        update(Pipeline)
+        .where(Pipeline.product_id == product_id)
+        .values(product_id=None)
+    )
     await db.delete(product)
+    await db.commit()
     logger.info(
         "Product deleted: product_id={product_id}, spu={spu}, user_id={user_id}",
         product_id=product_id, spu=product.spu, user_id=current_user.id,
     )
     return success_response(message="删除成功")
-
-
-@router.post(
-    "/crawl",
-    response_model=ResponseModel,
-    summary="触发商品采集",
-    description="提交异步采集任务，从 1688/阿里国际站采集商品数据",
-)
-async def crawl_products(
-    crawl_data: CrawlRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("admin", "operator")),
-):
-    """触发采集任务"""
-    from app.tasks.crawl_tasks import crawl_alibaba_products
-    
-    # 异步执行采集任务
-    task = crawl_alibaba_products.delay(
-        urls=crawl_data.urls,
-        store_id=crawl_data.store_id,
-        source=crawl_data.source
-    )
-    
-    return success_response(data=TaskResponse(
-        task_id=task.id,
-        status="pending",
-        message="采集任务已提交"
-    ))

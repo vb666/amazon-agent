@@ -2,12 +2,13 @@
 商品模型
 """
 
-from sqlalchemy import Column, BigInteger, String, Text, TIMESTAMP, ForeignKey, Index
+from sqlalchemy import JSON, BigInteger, Column, ForeignKey, Index, String, Text, TIMESTAMP
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class Product(Base):
@@ -15,7 +16,7 @@ class Product(Base):
     
     __tablename__ = "products"
     
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     store_id = Column(BigInteger, ForeignKey("stores.id"), comment="所属店铺")
     spu = Column(String(50), unique=True, comment="标准产品单元ID")
     title_cn = Column(String(500), comment="中文标题")
@@ -24,7 +25,7 @@ class Product(Base):
     sub_category = Column(String(200), comment="子类目")
     brand = Column(String(100), comment="品牌")
     description = Column(Text, comment="商品描述")
-    selling_points = Column(JSONB, comment="核心卖点数组")
+    selling_points = Column(JSON().with_variant(JSONB, "postgresql"), comment="核心卖点数组")
     source_url = Column(String(500), comment="来源URL")
     source_platform = Column(String(20), comment="来源平台：1688/alibaba/manual")
     status = Column(String(20), default="draft", comment="状态：draft/processing/ready/published")

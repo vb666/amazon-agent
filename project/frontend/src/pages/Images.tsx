@@ -18,12 +18,13 @@ import {
   Tooltip,
   Progress,
   Empty,
-  Upload,
   Radio,
   Checkbox,
   List,
   Avatar,
   Popover,
+  Alert,
+  Steps,
   theme,
 } from 'antd'
 import {
@@ -31,27 +32,27 @@ import {
   ThunderboltOutlined,
   DownloadOutlined,
   ReloadOutlined,
-  RotateLeftOutlined,
-  RotateRightOutlined,
   SwapOutlined,
   DeleteOutlined,
   HistoryOutlined,
   AppstoreOutlined,
-  EditOutlined,
   FileImageOutlined,
-  CloudUploadOutlined,
   SearchOutlined,
   CopyOutlined,
-  BgColorsOutlined,
-  SunOutlined,
-  DashboardOutlined,
   EyeOutlined,
   CheckCircleOutlined,
   LoadingOutlined,
   ExclamationCircleOutlined,
   TagsOutlined,
 } from '@ant-design/icons'
-import { imageGenApi, imageApi, productApi } from '../services/api'
+import {
+  imageGenApi,
+  imageApi,
+  productApi,
+  type ImageSuiteQualityMessage,
+  type ImageSuiteResult,
+  type ImageSuiteTraceEvent,
+} from '../services/api'
 import { formatFileSize, formatTime } from '../utils/format'
 import { getHolderMessage } from '../utils/antdHolder'
 
@@ -74,6 +75,8 @@ interface GeneratedImage {
   fileSize?: number
   skuId?: number
   productName?: string
+  prompt?: string
+  error?: string
 }
 
 interface Template {
@@ -86,19 +89,92 @@ interface Template {
   is_builtin: boolean
 }
 
-interface ImageEditState {
-  brightness: number
-  contrast: number
-  saturation: number
-  rotation: number
-  scale: number
-}
-
 interface Product {
   id: number
   name: string
   skus?: { id: number; name: string }[]
 }
+
+type SuiteModuleKey = 'main' | 'scene' | 'info' | 'size' | 'a_plus'
+
+interface SuiteModule {
+  key: SuiteModuleKey
+  title: string
+  subtitle: string
+  size: string
+  prompt: string
+}
+
+interface SuiteRunRecord {
+  id: string
+  timestamp: number
+  productName: string
+  marketplace: string
+  requestedTypes: string[]
+  status: ImageSuiteResult['status'] | 'request_failed'
+  result?: ImageSuiteResult
+  error?: string
+}
+
+type SuiteExecution =
+  | {
+      phase: 'running'
+      timestamp: number
+      productName: string
+      requestedTypes: string[]
+    }
+  | {
+      phase: 'finished'
+      run: SuiteRunRecord
+    }
+
+const marketplaceOptions = [
+  { value: 'amazon_us', label: 'Amazon US' },
+  { value: 'amazon_eu', label: 'Amazon EU' },
+  { value: 'amazon_jp', label: 'Amazon JP' },
+  { value: 'shopify', label: 'Shopify' },
+]
+
+const suiteModules: SuiteModule[] = [
+  {
+    key: 'main',
+    title: '白底主图',
+    subtitle: '产品居中，占画面 85%',
+    size: '2000 x 2000',
+    prompt: 'pure white background, centered product, product occupies 85% of frame, studio lighting, no text, no watermark',
+  },
+  {
+    key: 'scene',
+    title: '生活场景',
+    subtitle: '真实使用空间和氛围',
+    size: '1500 x 1000',
+    prompt: 'lifestyle product photography in a realistic home setting, natural light, product in use, premium ecommerce style',
+  },
+  {
+    key: 'info',
+    title: '卖点信息图',
+    subtitle: '图标化呈现核心卖点',
+    size: '1200 x 1200',
+    prompt: 'clean ecommerce infographic with feature callouts, simple icons, readable layout, white background',
+  },
+  {
+    key: 'size',
+    title: '尺寸规格图',
+    subtitle: '规格、比例、使用边界',
+    size: '1200 x 1200',
+    prompt: 'technical size chart with dimension arrows, scale reference, clean product specification layout',
+  },
+  {
+    key: 'a_plus',
+    title: 'A+ 横幅',
+    subtitle: '品牌感和场景氛围',
+    size: '970 x 600',
+    prompt: 'Amazon A+ content banner, premium brand visual, product benefits, editorial ecommerce composition',
+  },
+]
+
+const SUITE_RUN_HISTORY_KEY = 'image_suite_run_history'
+const SUITE_RUN_HISTORY_LIMIT = 20
 
 const Images = () => {
   const { token } = useToken()
@@ -126,26 +202,28 @@ const Images = () => {
   const [compareMode, setCompareMode] = useState(false)
   const [compareImage, setCompareImage] = useState<GeneratedImage | null>(null)
 
-  // Edit state
-  const [editModalVisible, setEditModalVisible] = useState(false)
-  const [editImage, setEditImage] = useState<GeneratedImage | null>(null)
-  const [editState, setEditState] = useState<ImageEditState>({
-    brightness: 100,
-    contrast: 100,
-    saturation: 100,
-    rotation: 0,
-    scale: 100,
-  })
-
   // Product/SKU selector state
   const [products, setProducts] = useState<Product[]>([])
   const [selectedProduct, setSelectedProduct] = useState<number | null>(null)
   const [selectedSku, setSelectedSku] = useState<number | null>(null)
   const [productLoading, setProductLoading] = useState(false)
 
-  // Batch generation state
-  const [batchMode, setBatchMode] = useState(false)
-  const [batchTypes, setBatchTypes] = useState<string[]>(['main', 'scene', 'info'])
+  // Product suite generation state
+  const [batchMode, setBatchMode] = useState(true)
+  const [batchTypes, setBatchTypes] = useState<string[]>(['main', 'scene', 'info', 'size'])
+  const [marketplace, setMarketplace] = useState('amazon_us')
+  const [productBrief, setProductBrief] = useState('')
+  const [suiteCollapsed, setSuiteCollapsed] = useState(false)
+  const [suiteExecution, setSuiteExecution] = useState<SuiteExecution | null>(null)
+  const [suiteRunHistory, setSuiteRunHistory] = useState<SuiteRunRecord[]>([])
+  const [selectedSuiteRun, setSelectedSuiteRun] = useState<SuiteRunRecord | null>(null)
+  const [moduleCounts, setModuleCounts] = useState<Record<SuiteModuleKey, number>>({
+    main: 1,
+    scene: 2,
+    info: 1,
+    size: 1,
+    a_plus: 1,
+  })
 
 
 
@@ -236,7 +314,17 @@ const Images = () => {
     if (savedHistory) {
       try {
         setHistory(JSON.parse(savedHistory))
-      } catch {}
+      } catch (error) {
+        console.warn('Invalid image history cache:', error)
+      }
+    }
+    const savedSuiteRuns = localStorage.getItem(SUITE_RUN_HISTORY_KEY)
+    if (savedSuiteRuns) {
+      try {
+        setSuiteRunHistory(JSON.parse(savedSuiteRuns))
+      } catch (error) {
+        console.warn('Invalid image suite history cache:', error)
+      }
     }
   }, [])
 
@@ -274,98 +362,279 @@ const Images = () => {
   }
 
   const saveToHistory = (images: GeneratedImage[]) => {
-    const newHistory = [...images, ...history].slice(0, 100)
-    setHistory(newHistory)
-    localStorage.setItem('image_gen_history', JSON.stringify(newHistory))
+    setHistory(previous => {
+      const newHistory = [...images, ...previous].slice(0, 100)
+      try {
+        localStorage.setItem('image_gen_history', JSON.stringify(newHistory))
+      } catch (error) {
+        console.warn('Unable to persist image history:', error)
+      }
+      return newHistory
+    })
   }
 
-  // Generate image handler
-  const handleGenerate = async () => {
+  const saveSuiteRun = (run: SuiteRunRecord) => {
+    setSuiteRunHistory(previous => {
+      const newHistory = [run, ...previous.filter(item => item.id !== run.id)]
+        .slice(0, SUITE_RUN_HISTORY_LIMIT)
+      try {
+        localStorage.setItem(SUITE_RUN_HISTORY_KEY, JSON.stringify(newHistory))
+      } catch (error) {
+        console.warn('Unable to persist image suite history:', error)
+      }
+      return newHistory
+    })
+  }
+
+  const selectedProductName = products.find(p => p.id === selectedProduct)?.name || ''
+
+  const selectedMarketplace = marketplaceOptions.find(item => item.value === marketplace) || marketplaceOptions[0]
+
+  const selectedSuiteModules = suiteModules.filter(module => batchTypes.includes(module.key))
+
+  const totalSuiteImages = selectedSuiteModules.reduce(
+    (sum, module) => sum + moduleCounts[module.key],
+    0
+  )
+
+  const updateModuleCount = (moduleKey: SuiteModuleKey, value: number) => {
+    const nextValue = Math.min(4, Math.max(1, Number.isFinite(value) ? value : 1))
+    setModuleCounts(prev => ({ ...prev, [moduleKey]: nextValue }))
+  }
+
+  const startGeneration = (types: string[]) => {
+    const timestamp = Date.now()
+    const placeholders: GeneratedImage[] = types.map((type, index) => ({
+      id: `gen_${timestamp}_${index}`,
+      url: '',
+      type,
+      style,
+      timestamp,
+      status: 'generating',
+      progress: 0,
+      skuId: selectedSku || undefined,
+      productName: selectedProductName || productBrief.trim() || undefined,
+    }))
+
+    setGeneratedImages(prev => [...placeholders, ...prev])
+    return placeholders.map(image => image.id)
+  }
+
+  const finishGeneration = (placeholderIds: string[], images: GeneratedImage[]) => {
+    const placeholderIdSet = new Set(placeholderIds)
+    setGeneratedImages(prev => [
+      ...images,
+      ...prev.filter(image => !placeholderIdSet.has(image.id)),
+    ])
+
+    const completedImages = images.filter(image => image.status === 'done')
+    if (completedImages.length > 0) {
+      saveToHistory(completedImages)
+    }
+  }
+
+  const getGenerationErrorMessage = (error: unknown) => {
+    const parsedMessage = (error as { parsedError?: { message?: string } })?.parsedError?.message
+    return parsedMessage || (error instanceof Error ? error.message : '图片生成失败，请重试')
+  }
+
+  const handleGenerateSuite = async () => {
+    if (selectedSuiteModules.length === 0) {
+      getHolderMessage().warning('请选择至少一个套图模块')
+      return
+    }
+
+    if (!prompt.trim() && !productBrief.trim() && !selectedProductName) {
+      getHolderMessage().warning('请填写产品信息或选择关联商品')
+      return
+    }
+
+    const startedAt = Date.now()
+    const runProductName = selectedProductName || productBrief.trim() || 'ecommerce product'
+    const requestedTypes = selectedSuiteModules.map(module => module.key)
+    const suiteRequest = {
+      product_name: runProductName,
+      product_type: 'ecommerce product',
+      image_types: requestedTypes,
+      counts: Object.fromEntries(selectedSuiteModules.map(module => [module.key, moduleCounts[module.key]])),
+      style,
+      marketplace,
+      product_brief: productBrief.trim() || prompt.trim(),
+      negative_prompt: negativePrompt,
+      max_retries: 1,
+    }
+    const placeholderTypes = selectedSuiteModules.flatMap(module =>
+      Array.from({ length: moduleCounts[module.key] }, () => module.key)
+    )
+    const placeholderIds = startGeneration(placeholderTypes)
+    setSuiteExecution({
+      phase: 'running',
+      timestamp: startedAt,
+      productName: runProductName,
+      requestedTypes,
+    })
+    setLoading(true)
+
+    try {
+      const result = await imageGenApi.generateSuite(suiteRequest)
+      const timestamp = Date.now()
+      const moduleEntries = Object.entries(result.data.images)
+      const newImages = moduleEntries.flatMap(([type, item]) => {
+        const paths = item.images.length > 0
+          ? item.images
+          : item.image_path
+            ? [item.image_path]
+            : []
+
+        if (paths.length === 0) {
+          return [{
+            id: `gen_${timestamp}_${type}_failed`,
+            url: '',
+            type,
+            style,
+            timestamp,
+            status: 'failed' as const,
+            width: item.width,
+            height: item.height,
+            skuId: selectedSku || undefined,
+            productName: selectedProductName || productBrief.trim() || undefined,
+            prompt: item.prompt,
+            error: item.error || '该模块未返回可用图片',
+          }]
+        }
+
+        return paths.map((path, index): GeneratedImage => ({
+          id: `gen_${timestamp}_${type}_${index}`,
+          url: `/api/v1/static/images/file/${path}`,
+          type,
+          style,
+          timestamp,
+          status: item.status === 'success' ? 'done' : 'failed',
+          width: item.width,
+          height: item.height,
+          skuId: selectedSku || undefined,
+          productName: selectedProductName || productBrief.trim() || undefined,
+          prompt: item.prompt,
+          error: item.error,
+        }))
+      })
+
+      const completedImages = newImages.filter(image => image.status === 'done')
+      const failedModules = moduleEntries.filter(([, item]) => item.status === 'failed')
+      const qualityIssues = result.data.quality.issues
+      const qualityWarnings = result.data.quality.warnings
+      const run: SuiteRunRecord = {
+        id: `suite_${startedAt}`,
+        timestamp: startedAt,
+        productName: runProductName,
+        marketplace,
+        requestedTypes,
+        status: result.data.status,
+        result: result.data,
+      }
+
+      finishGeneration(placeholderIds, newImages)
+      setSuiteExecution({ phase: 'finished', run })
+      saveSuiteRun(run)
+
+      if (result.data.status === 'failed' || completedImages.length === 0) {
+        const detail = failedModules[0]?.[1].error || qualityIssues[0]?.message || result.data.error
+        getHolderMessage().error(detail ? `套图生成失败：${detail}` : '套图生成失败')
+        return
+      }
+
+      const notices: string[] = []
+      if (failedModules.length > 0) {
+        notices.push(`${failedModules.length} 个模块失败`)
+      }
+      if (qualityIssues.length > 0) {
+        notices.push(`质检发现 ${qualityIssues.length} 个问题：${qualityIssues[0].message}`)
+      }
+      if (qualityWarnings.length > 0) {
+        notices.push(`质检有 ${qualityWarnings.length} 条提醒`)
+      }
+
+      const completionMessage = `套图生成 ${completedImages.length} 张${notices.length > 0 ? `；${notices.join('；')}` : ''}`
+      if (result.data.status === 'partial' || notices.length > 0) {
+        getHolderMessage().warning(completionMessage)
+      } else {
+        getHolderMessage().success(completionMessage)
+      }
+    } catch (error: unknown) {
+      finishGeneration(placeholderIds, [])
+      console.error('Image suite generation error:', error)
+      const errorMessage = getGenerationErrorMessage(error)
+      const run: SuiteRunRecord = {
+        id: `suite_${startedAt}`,
+        timestamp: startedAt,
+        productName: runProductName,
+        marketplace,
+        requestedTypes,
+        status: 'request_failed',
+        error: errorMessage,
+      }
+      setSuiteExecution({ phase: 'finished', run })
+      saveSuiteRun(run)
+      getHolderMessage().error(errorMessage)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleGenerateFromPrompt = async () => {
     if (!prompt.trim()) {
       getHolderMessage().warning('请输入图片描述')
       return
     }
 
+    const placeholderIds = startGeneration(Array.from({ length: numImages }, () => imageType))
+    const requestPrompt = `${prompt.trim()}, ${style} visual style`
     setLoading(true)
 
-    // Create placeholder entries for progress tracking
-    const placeholders: GeneratedImage[] = Array.from({ length: batchMode ? batchTypes.length : numImages }, (_, i) => ({
-      id: `gen_${Date.now()}_${i}`,
-      url: '',
-      type: batchMode ? batchTypes[i] : imageType,
-      style,
-      timestamp: Date.now(),
-      status: 'generating' as const,
-      progress: 0,
-      skuId: selectedSku || undefined,
-      productName: products.find(p => p.id === selectedProduct)?.name,
-    }))
-
-    setGeneratedImages(prev => [...placeholders, ...prev])
-
     try {
-      if (batchMode) {
-        // Batch generate for multiple types
-        const result = await imageGenApi.batchGenerate(
-          products.find(p => p.id === selectedProduct)?.name || 'Product',
-          style
-        )
-        if ((result as any).code === 200 && result.data?.images) {
-          const newImages: GeneratedImage[] = Object.entries(result.data.images).map(([type, path], i) => ({
-            id: `gen_${Date.now()}_${i}`,
-            url: `/api/v1/static/images/file/${path}`,
-            type,
-            style,
-            timestamp: Date.now(),
-            status: 'done' as const,
-            width,
-            height,
-            skuId: selectedSku || undefined,
-            productName: products.find(p => p.id === selectedProduct)?.name,
-          }))
-          setGeneratedImages(prev => [...newImages, ...prev.filter(p => p.status !== 'generating')])
-          saveToHistory(newImages)
-          getHolderMessage().success(`批量生成完成，共 ${newImages.length} 张图片`)
-        }
-      } else {
-        // Single type generation
-        const result = await imageGenApi.generate({
-          prompt,
-          negative_prompt: negativePrompt,
-          width,
-          height,
-          num_images: numImages,
-        })
+      const result = await imageGenApi.generateFromPrompt({
+        prompt: requestPrompt,
+        negative_prompt: negativePrompt,
+        width,
+        height,
+        num_images: numImages,
+      })
 
-        if ((result as any).code === 200 && result.data?.images) {
-          const newImages: GeneratedImage[] = result.data.images.map((path: string, i: number) => ({
-            id: `gen_${Date.now()}_${i}`,
-            url: `/api/v1/static/images/file/${path}`,
-            type: imageType,
-            style,
-            timestamp: Date.now(),
-            status: 'done' as const,
-            width,
-            height,
-            fileSize: Math.floor(Math.random() * 2000000) + 500000, // Simulated
-            skuId: selectedSku || undefined,
-            productName: products.find(p => p.id === selectedProduct)?.name,
-          }))
-          setGeneratedImages(prev => [...newImages, ...prev.filter(p => p.status !== 'generating')])
-          saveToHistory(newImages)
-          getHolderMessage().success('图片生成完成')
-        } else {
-          // Remove placeholders on failure
-          setGeneratedImages(prev => prev.filter(p => p.status !== 'generating'))
-          getHolderMessage().error('图片生成失败')
-        }
+      const timestamp = Date.now()
+      const newImages: GeneratedImage[] = result.data.images.map((path, index) => ({
+        id: `gen_${timestamp}_${index}`,
+        url: `/api/v1/static/images/file/${path}`,
+        type: imageType,
+        style,
+        timestamp,
+        status: 'done',
+        width,
+        height,
+        skuId: selectedSku || undefined,
+        productName: selectedProductName || undefined,
+        prompt: prompt.trim(),
+      }))
+
+      finishGeneration(placeholderIds, newImages)
+      if (newImages.length > 0) {
+        getHolderMessage().success('图片生成完成')
+      } else {
+        getHolderMessage().error('图片生成失败')
       }
-    } catch (error: any) {
-      setGeneratedImages(prev => prev.filter(p => p.status !== 'generating'))
+    } catch (error: unknown) {
+      finishGeneration(placeholderIds, [])
       console.error('Image generation error:', error)
-      getHolderMessage().error(error?.message || '图片生成失败，请重试')
+      getHolderMessage().error(getGenerationErrorMessage(error))
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleGenerate = async () => {
+    if (batchMode) {
+      await handleGenerateSuite()
+    } else {
+      await handleGenerateFromPrompt()
     }
   }
 
@@ -420,19 +689,6 @@ const Images = () => {
     setCompareImage(null)
   }
 
-  // Open edit modal
-  const handleEdit = (image: GeneratedImage) => {
-    setEditImage(image)
-    setEditState({
-      brightness: 100,
-      contrast: 100,
-      saturation: 100,
-      rotation: 0,
-      scale: 100,
-    })
-    setEditModalVisible(true)
-  }
-
   // Toggle image selection
   const toggleSelect = (id: string) => {
     setSelectedImages(prev =>
@@ -480,11 +736,171 @@ const Images = () => {
     return colors[type] || 'default'
   }
 
-  // CSS filter string for image editing
-  const getEditFilter = () => {
-    return `brightness(${editState.brightness}%) contrast(${editState.contrast}%) saturate(${editState.saturation}%)`
+  const flowItems = [
+    { key: 'normalize', title: '参数标准化' },
+    { key: 'compose', title: '提示词编排' },
+    { key: 'generate', title: '图片生成' },
+    { key: 'validate', title: '结果质检' },
+    { key: 'finalize', title: '结果汇总' },
+  ]
+
+  const issueLabels: Record<string, string> = {
+    generation_failed: '生成调用失败',
+    count_mismatch: '返回数量不符',
+    file_not_local: '文件路径无效',
+    file_not_found: '文件不存在',
+    unreadable_image: '图片无法读取',
+    dimension_mismatch: '图片尺寸不符',
   }
 
+  const formatTraceMessage = (event: ImageSuiteTraceEvent) => {
+    if (event.node === 'normalize') return '参数校验与默认值填充完成'
+    if (event.node === 'compose') return '各模块提示词与输出规格编排完成'
+    if (event.node === 'generate' && event.status === 'success') {
+      return event.message.replace('provider returned', '供应商返回').replace('images', '张图片')
+    }
+    if (event.node === 'validate' && event.status === 'success') return '数量、文件和尺寸校验通过'
+    if (event.node === 'finalize') {
+      return event.status === 'completed'
+        ? '全部模块完成'
+        : event.status === 'partial'
+          ? '部分模块完成'
+          : '全部模块失败'
+    }
+    return event.message
+  }
+
+  const formatIssueMessage = (issue: ImageSuiteQualityMessage) => {
+    if (issue.code === 'count_mismatch') {
+      const match = issue.message.match(/provider returned (\d+) of (\d+) requested images/)
+      if (match) return `供应商返回 ${match[1]} 张，请求 ${match[2]} 张`
+    }
+    return issue.message
+  }
+
+  const renderSuiteExecutionDetails = (execution: SuiteExecution) => {
+    if (execution.phase === 'running') {
+      return (
+        <div>
+          <Alert
+            showIcon
+            type="info"
+            message="LangGraph Agent 执行中"
+            description="同步接口将在任务结束后返回真实节点轨迹；当前不伪造尚未返回的节点状态。"
+          />
+          <Steps
+            responsive
+            size="small"
+            style={{ marginTop: 16 }}
+            items={flowItems.map(item => ({ title: item.title, status: 'wait' }))}
+          />
+        </div>
+      )
+    }
+
+    const { run } = execution
+    const result = run.result
+    if (!result) {
+      return (
+        <Alert
+          showIcon
+          type="error"
+          message="请求未进入完整编排流程"
+          description={run.error || '请求失败，服务端未返回执行轨迹'}
+        />
+      )
+    }
+
+    const failed = result.status === 'failed'
+    const partial = result.status === 'partial'
+    const alertType = failed ? 'error' : partial ? 'warning' : 'success'
+    const alertTitle = failed ? '套图任务失败' : partial ? '套图任务部分完成' : '套图任务完成'
+
+    return (
+      <div>
+        <Alert
+          showIcon
+          type={alertType}
+          message={alertTitle}
+          description={`成功 ${result.count} 张，共 ${result.module_count} 个模块`}
+        />
+        <Steps
+          responsive
+          size="small"
+          current={flowItems.length - 1}
+          status="finish"
+          style={{ marginTop: 16 }}
+          items={flowItems.map(item => ({ title: item.title }))}
+        />
+
+        <Divider style={{ margin: '16px 0 8px' }} />
+        <Text strong>实际节点轨迹</Text>
+        <List
+          size="small"
+          dataSource={result.trace || []}
+          locale={{ emptyText: '服务端未返回节点轨迹' }}
+          renderItem={(event, index) => (
+            <List.Item>
+              <div style={{ width: '100%' }}>
+                <Space wrap>
+                  <Tag>{index + 1}</Tag>
+                  <Text strong>{flowItems.find(item => item.key === event.node)?.title || event.node}</Text>
+                  {event.type && <Tag color={getTypeColor(event.type)}>{getTypeLabel(event.type)}</Tag>}
+                  {event.attempt && <Text type="secondary">第 {event.attempt} 次</Text>}
+                  <Tag color={event.status === 'failed' ? 'red' : event.status === 'partial' ? 'orange' : 'green'}>
+                    {event.status === 'failed' ? '失败' : event.status === 'partial' ? '部分完成' : '通过'}
+                  </Tag>
+                  {event.will_retry && <Tag color="blue">将重试</Tag>}
+                </Space>
+                {(!event.issues?.length || event.message !== event.issues[0].message) && (
+                  <Text type={event.status === 'failed' ? 'danger' : 'secondary'} style={{ display: 'block', marginTop: 4 }}>
+                    {formatTraceMessage(event)}
+                  </Text>
+                )}
+                {event.issues?.map((issue, issueIndex) => (
+                  <Text type="danger" key={`${issue.code}_${issueIndex}`} style={{ display: 'block', marginTop: 2 }}>
+                    {issueLabels[issue.code] || issue.code}：{formatIssueMessage(issue)}
+                  </Text>
+                ))}
+              </div>
+            </List.Item>
+          )}
+        />
+
+        <Divider style={{ margin: '16px 0 8px' }} />
+        <Text strong>模块结果</Text>
+        <List
+          size="small"
+          dataSource={Object.values(result.images)}
+          renderItem={module => (
+            <List.Item>
+              <div style={{ width: '100%' }}>
+                <Space wrap>
+                  <Tag color={getTypeColor(module.type)}>{getTypeLabel(module.type)}</Tag>
+                  <Tag color={module.status === 'success' ? 'green' : 'red'}>
+                    {module.status === 'success' ? '成功' : '失败'}
+                  </Tag>
+                  <Text type="secondary">尝试 {module.attempts} 次</Text>
+                  <Text type="secondary">{module.images.length}/{module.requested_count} 张</Text>
+                  <Text type="secondary">{module.width} x {module.height}</Text>
+                </Space>
+                {module.error && (!module.validation?.issues.length || module.error !== module.validation.issues[0].message) && (
+                  <Text type="danger" style={{ display: 'block', marginTop: 4 }}>{module.error}</Text>
+                )}
+                {module.validation?.issues.map((issue: ImageSuiteQualityMessage, index: number) => (
+                  <Text type="danger" key={`${issue.code}_${index}`} style={{ display: 'block', marginTop: 2 }}>
+                    {issueLabels[issue.code] || issue.code}：{formatIssueMessage(issue)}
+                  </Text>
+                ))}
+              </div>
+            </List.Item>
+          )}
+        />
+      </div>
+    )
+  }
+
+  // CSS filter string for image editing
   // Image card component
   const ImageCard = ({ image }: { image: GeneratedImage }) => (
     <Card
@@ -516,6 +932,11 @@ const Images = () => {
               <div style={{ marginTop: 8 }}>
                 <Text type="danger">生成失败</Text>
               </div>
+              {image.error && (
+                <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
+                  {image.error}
+                </Text>
+              )}
             </div>
           ) : (
             <>
@@ -549,13 +970,6 @@ const Images = () => {
                     size="small"
                     icon={<EyeOutlined />}
                     onClick={(e) => { e.stopPropagation(); handlePreview(image) }}
-                  />
-                </Tooltip>
-                <Tooltip title="编辑">
-                  <Button
-                    size="small"
-                    icon={<EditOutlined />}
-                    onClick={(e) => { e.stopPropagation(); handleEdit(image) }}
                   />
                 </Tooltip>
               </div>
@@ -682,119 +1096,254 @@ const Images = () => {
         <span><ThunderboltOutlined /> 生成工作台</span>
       ),
       children: (
-        <Row gutter={24}>
+        <div>
+          <Card
+            size="small"
+            style={{
+              marginBottom: 16,
+              borderRadius: 8,
+              borderColor: token.colorBorderSecondary,
+              background: token.colorBgContainer,
+            }}
+            styles={{ body: { padding: 18 } }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16 }}>
+              <div style={{ minWidth: 0 }}>
+                <Space align="center" wrap>
+                  <ThunderboltOutlined style={{ color: token.colorPrimary, fontSize: 18 }} />
+                  <Title level={5} style={{ margin: 0 }}>
+                    {batchMode ? '产品套图任务台' : '自由提示词生图'}
+                  </Title>
+                  <Tag color={batchMode ? 'blue' : 'default'}>{batchMode ? '套图模式' : '单图模式'}</Tag>
+                </Space>
+                <Paragraph type="secondary" style={{ margin: '6px 0 0', maxWidth: 760 }}>
+                  {batchMode
+                    ? '按平台规范统一产品信息、模块和数量，生成可用于 Listing 的成套视觉素材。'
+                    : '使用自由提示词、自定义尺寸和数量直接生成图片。'}
+                </Paragraph>
+              </div>
+              <Button onClick={() => setSuiteCollapsed(v => !v)}>
+                {suiteCollapsed ? '展开设置' : '收起设置'}
+              </Button>
+            </div>
+
+            {!suiteCollapsed && (
+              <>
+                <Row gutter={[12, 12]} style={{ marginBottom: 14 }}>
+                  {batchMode && (
+                    <>
+                      <Col xs={24} lg={8}>
+                        <Text strong>目标平台</Text>
+                        <Select
+                          value={marketplace}
+                          onChange={setMarketplace}
+                          options={marketplaceOptions}
+                          style={{ width: '100%', marginTop: 8 }}
+                        />
+                      </Col>
+                      <Col xs={24} lg={8}>
+                        <Text strong>全局风格</Text>
+                        <Select
+                          value={style}
+                          onChange={setStyle}
+                          style={{ width: '100%', marginTop: 8 }}
+                        >
+                          <Option value="modern">现代简约</Option>
+                          <Option value="professional">专业商务</Option>
+                          <Option value="lifestyle">生活场景</Option>
+                          <Option value="minimal">极简风格</Option>
+                          <Option value="elegant">优雅高端</Option>
+                          <Option value="tech">科技感</Option>
+                          <Option value="natural">自然清新</Option>
+                        </Select>
+                      </Col>
+                    </>
+                  )}
+                  <Col xs={24} lg={batchMode ? 8 : 24}>
+                    <Text strong>模式</Text>
+                    <Radio.Group
+                      value={batchMode ? 'suite' : 'single'}
+                      onChange={e => setBatchMode(e.target.value === 'suite')}
+                      style={{ width: '100%', marginTop: 8 }}
+                    >
+                      <Radio.Button value="suite" style={{ width: '50%', textAlign: 'center' }}>套图任务</Radio.Button>
+                      <Radio.Button value="single" style={{ width: '50%', textAlign: 'center' }}>单张生成</Radio.Button>
+                    </Radio.Group>
+                  </Col>
+                </Row>
+
+                {batchMode && (
+                  <>
+                    <div style={{ marginBottom: 14 }}>
+                      <Text strong>产品信息</Text>
+                      <TextArea
+                        placeholder="输入产品名称、材质、颜色、核心卖点、目标用户和禁忌元素。选择商品后也可以只补充差异化卖点。"
+                        value={productBrief}
+                        onChange={e => setProductBrief(e.target.value)}
+                        rows={3}
+                        style={{ marginTop: 8 }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Space>
+                        <Text strong>套图模块</Text>
+                        <Tag color="blue">预计 {totalSuiteImages} 张</Tag>
+                      </Space>
+                      <Checkbox
+                        checked={selectedSuiteModules.length === suiteModules.length}
+                        indeterminate={selectedSuiteModules.length > 0 && selectedSuiteModules.length < suiteModules.length}
+                        onChange={e => setBatchTypes(e.target.checked ? suiteModules.map(item => item.key) : [])}
+                      >
+                        全选模块
+                      </Checkbox>
+                    </div>
+
+                    <Row gutter={[12, 12]}>
+                  {suiteModules.map(module => {
+                    const active = batchTypes.includes(module.key)
+                    return (
+                      <Col xs={24} sm={12} xl={8} xxl={6} key={module.key}>
+                        <div
+                          style={{
+                            minHeight: 128,
+                            padding: 14,
+                            borderRadius: 8,
+                            border: `1px solid ${active ? token.colorPrimary : token.colorBorderSecondary}`,
+                            background: active ? token.colorPrimaryBg : token.colorFillAlter,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <Checkbox
+                              checked={active}
+                              onChange={() => {
+                                setBatchTypes(prev =>
+                                  prev.includes(module.key)
+                                    ? prev.filter(key => key !== module.key)
+                                    : [...prev, module.key]
+                                )
+                              }}
+                            >
+                              <Text strong>{module.title}</Text>
+                            </Checkbox>
+                            <Tag color={getTypeColor(module.key)} style={{ margin: 0 }}>{module.size}</Tag>
+                          </div>
+                          <Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: 8 }}>
+                            {module.subtitle}
+                          </Text>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>生成数量</Text>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={4}
+                              value={moduleCounts[module.key]}
+                              disabled={!active}
+                              onChange={e => updateModuleCount(module.key, Number(e.target.value))}
+                              style={{ width: 78 }}
+                            />
+                          </div>
+                        </div>
+                      </Col>
+                    )
+                  })}
+                    </Row>
+                  </>
+                )}
+              </>
+            )}
+          </Card>
+
+          <Row gutter={[24, 24]}>
           {/* Left config panel */}
-          <Col span={10}>
-            <Card title="生成配置" size="small">
+          <Col xs={24} xl={10}>
+            <Card title="细节配置" size="small">
               <Space direction="vertical" style={{ width: '100%' }} size="middle">
                 {/* Product/SKU Selector */}
-                <div>
-                  <Text strong>关联商品 (可选)</Text>
-                  <Select
-                    showSearch
-                    placeholder="选择商品..."
-                    value={selectedProduct}
-                    onChange={(val) => {
-                      setSelectedProduct(val)
-                      setSelectedSku(null)
-                    }}
-                    style={{ width: '100%', marginTop: 8 }}
-                    allowClear
-                    loading={productLoading}
-                    filterOption={(input, option) =>
-                      (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
-                    }
-                  >
-                    {products.map(p => (
-                      <Option key={p.id} value={p.id}>{p.name}</Option>
-                    ))}
-                  </Select>
-                  {selectedProduct && products.find(p => p.id === selectedProduct)?.skus && (
+                {batchMode && (
+                  <div>
+                    <Text strong>关联商品 (可选)</Text>
                     <Select
-                      placeholder="选择 SKU..."
-                      value={selectedSku}
-                      onChange={setSelectedSku}
+                      showSearch
+                      placeholder="选择商品..."
+                      value={selectedProduct}
+                      onChange={(val) => {
+                        setSelectedProduct(val)
+                        setSelectedSku(null)
+                      }}
                       style={{ width: '100%', marginTop: 8 }}
                       allowClear
+                      loading={productLoading}
+                      filterOption={(input, option) =>
+                        (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
+                      }
                     >
-                      {products.find(p => p.id === selectedProduct)?.skus?.map(s => (
-                        <Option key={s.id} value={s.id}>{s.name}</Option>
+                      {products.map(p => (
+                        <Option key={p.id} value={p.id}>{p.name}</Option>
                       ))}
                     </Select>
-                  )}
-                </div>
+                    {selectedProduct && products.find(p => p.id === selectedProduct)?.skus && (
+                      <Select
+                        placeholder="选择 SKU..."
+                        value={selectedSku}
+                        onChange={setSelectedSku}
+                        style={{ width: '100%', marginTop: 8 }}
+                        allowClear
+                      >
+                        {products.find(p => p.id === selectedProduct)?.skus?.map(s => (
+                          <Option key={s.id} value={s.id}>{s.name}</Option>
+                        ))}
+                      </Select>
+                    )}
+                  </div>
+                )}
 
                 {/* Image type selection */}
-                <div>
-                  <Text strong>图片类型</Text>
-                  <div style={{ marginTop: 8 }}>
-                    <Space wrap>
-                      {Object.entries(promptTemplates).map(([type, section]) => (
-                        <Tag
-                          key={type}
-                          color={imageType === type ? 'blue' : 'default'}
-                          style={{ cursor: 'pointer', padding: '4px 12px' }}
-                          onClick={() => handleUseTemplate(type)}
-                        >
-                          {section.label.replace('模板', '')}
-                        </Tag>
-                      ))}
-                    </Space>
-                  </div>
-                </div>
-
-                {/* Batch mode toggle */}
-                <div>
-                  <Space>
-                    <Checkbox checked={batchMode} onChange={e => setBatchMode(e.target.checked)}>
-                      批量生成模式
-                    </Checkbox>
-                    {batchMode && (
-                      <Tooltip title="同时生成主图、场景图、信息图">
-                        <Tag color="blue">多类型</Tag>
-                      </Tooltip>
-                    )}
-                  </Space>
-                  {batchMode && (
-                    <Checkbox.Group
-                      value={batchTypes}
-                      onChange={setBatchTypes as any}
-                      style={{ marginTop: 8, width: '100%' }}
-                    >
+                {!batchMode && (
+                  <div>
+                    <Text strong>图片类型</Text>
+                    <div style={{ marginTop: 8 }}>
                       <Space wrap>
                         {Object.entries(promptTemplates).map(([type, section]) => (
-                          <Checkbox key={type} value={type}>
+                          <Tag
+                            key={type}
+                            color={imageType === type ? 'blue' : 'default'}
+                            style={{ cursor: 'pointer', padding: '4px 12px' }}
+                            onClick={() => handleUseTemplate(type)}
+                          >
                             {section.label.replace('模板', '')}
-                          </Checkbox>
+                          </Tag>
                         ))}
                       </Space>
-                    </Checkbox.Group>
-                  )}
-                </div>
+                    </div>
+                  </div>
+                )}
 
                 <Divider style={{ margin: '4px 0' }} />
 
                 {/* Prompt input with suggestions */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text strong>图片描述 (Prompt)</Text>
-                    <Popover
-                      content={promptSuggestions}
-                      title="模板建议"
-                      trigger="click"
-                      placement="bottomRight"
-                    >
-                      <Button size="small" icon={<TagsOutlined />}>模板建议</Button>
-                    </Popover>
+                {!batchMode && (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text strong>图片描述 (Prompt)</Text>
+                      <Popover
+                        content={promptSuggestions}
+                        title="模板建议"
+                        trigger="click"
+                        placement="bottomRight"
+                      >
+                        <Button size="small" icon={<TagsOutlined />}>模板建议</Button>
+                      </Popover>
+                    </div>
+                    <TextArea
+                      placeholder="描述你想要生成的图片，如：modern ceramic vase, white background, professional product photography..."
+                      value={prompt}
+                      onChange={e => setPrompt(e.target.value)}
+                      rows={4}
+                      style={{ marginTop: 8 }}
+                    />
                   </div>
-                  <TextArea
-                    placeholder="描述你想要生成的图片，如：modern ceramic vase, white background, professional product photography..."
-                    value={prompt}
-                    onChange={e => setPrompt(e.target.value)}
-                    rows={4}
-                    style={{ marginTop: 8 }}
-                  />
-                </div>
+                )}
 
                 {/* Negative prompt */}
                 <div>
@@ -809,22 +1358,24 @@ const Images = () => {
                 </div>
 
                 {/* Style selector */}
-                <div>
-                  <Text strong>风格</Text>
-                  <Select
-                    value={style}
-                    onChange={setStyle}
-                    style={{ width: '100%', marginTop: 8 }}
-                  >
-                    <Option value="modern">现代简约</Option>
-                    <Option value="professional">专业商务</Option>
-                    <Option value="lifestyle">生活场景</Option>
-                    <Option value="minimal">极简风格</Option>
-                    <Option value="elegant">优雅高端</Option>
-                    <Option value="tech">科技感</Option>
-                    <Option value="natural">自然清新</Option>
-                  </Select>
-                </div>
+                {!batchMode && (
+                  <div>
+                    <Text strong>风格</Text>
+                    <Select
+                      value={style}
+                      onChange={setStyle}
+                      style={{ width: '100%', marginTop: 8 }}
+                    >
+                      <Option value="modern">现代简约</Option>
+                      <Option value="professional">专业商务</Option>
+                      <Option value="lifestyle">生活场景</Option>
+                      <Option value="minimal">极简风格</Option>
+                      <Option value="elegant">优雅高端</Option>
+                      <Option value="tech">科技感</Option>
+                      <Option value="natural">自然清新</Option>
+                    </Select>
+                  </div>
+                )}
 
                 {/* Dimensions */}
                 {!batchMode && (
@@ -848,7 +1399,7 @@ const Images = () => {
                       </Select>
                       <Space style={{ marginTop: 8 }}>
                         <Input
-                          addonBefore="宽"
+                          prefix="宽"
                           suffix="px"
                           type="number"
                           value={width}
@@ -856,7 +1407,7 @@ const Images = () => {
                           style={{ width: 120 }}
                         />
                         <Input
-                          addonBefore="高"
+                          prefix="高"
                           suffix="px"
                           type="number"
                           value={height}
@@ -883,29 +1434,6 @@ const Images = () => {
                   </div>
                 )}
 
-                {/* Upload custom image */}
-                <div>
-                  <Text strong>上传参考图 (可选)</Text>
-                  <Upload.Dragger
-                    name="file"
-                    multiple={false}
-                    accept="image/*"
-                    showUploadList={false}
-                    customRequest={({ onSuccess }) => {
-                      // Handle upload - just acknowledge for now
-                      setTimeout(() => onSuccess?.('ok'), 0)
-                      getHolderMessage().info('参考图已上传')
-                    }}
-                    style={{ marginTop: 8, padding: '12px 0' }}
-                  >
-                    <p className="ant-upload-drag-icon">
-                      <CloudUploadOutlined />
-                    </p>
-                    <p className="ant-upload-text">点击或拖拽图片到此区域</p>
-                    <p className="ant-upload-hint">支持 JPG, PNG 格式，作为生成参考</p>
-                  </Upload.Dragger>
-                </div>
-
                 {/* Generate button */}
                 <Button
                   type="primary"
@@ -915,14 +1443,14 @@ const Images = () => {
                   size="large"
                   block
                 >
-                  {batchMode ? '批量生成图片' : 'AI 生成图片'}
+                  {batchMode ? `生成套图 (${totalSuiteImages})` : 'AI 生成图片'}
                 </Button>
               </Space>
             </Card>
           </Col>
 
           {/* Right preview area */}
-          <Col span={14}>
+          <Col xs={24} xl={14}>
             <Card
               title={
                 <Space>
@@ -965,12 +1493,18 @@ const Images = () => {
                 )
               }
             >
+              {batchMode && suiteExecution && (
+                <div style={{ marginBottom: 16 }}>
+                  {renderSuiteExecutionDetails(suiteExecution)}
+                  <Divider style={{ margin: '16px 0' }} />
+                </div>
+              )}
               <Spin spinning={loading && generatedImages.length === 0}>
                 {generatedImages.length > 0 ? (
                   <div>
                     <Row gutter={[12, 12]}>
                       {generatedImages.map(image => (
-                        <Col span={12} key={image.id}>
+                        <Col xs={24} lg={12} key={image.id}>
                           <ImageCard image={image} />
                         </Col>
                       ))}
@@ -984,15 +1518,15 @@ const Images = () => {
                           <Row gutter={16}>
                             <Col span={8}>
                               <Space direction="vertical" size={2}>
-                                <Text type="secondary" style={{ fontSize: 11 }}>尺寸</Text>
-                                <Text style={{ fontSize: 13 }}>{width} x {height}</Text>
+                                <Text type="secondary" style={{ fontSize: 11 }}>任务模式</Text>
+                                  <Text style={{ fontSize: 13 }}>{batchMode ? '商品套图' : `${width} x ${height}`}</Text>
                               </Space>
                             </Col>
                             <Col span={8}>
                               <Space direction="vertical" size={2}>
-                                <Text type="secondary" style={{ fontSize: 11 }}>类型</Text>
-                                <Tag color={getTypeColor(imageType)} style={{ margin: 0 }}>
-                                  {getTypeLabel(imageType)}
+                                <Text type="secondary" style={{ fontSize: 11 }}>平台</Text>
+                                <Tag color={batchMode ? 'blue' : getTypeColor(imageType)} style={{ margin: 0 }}>
+                                  {batchMode ? selectedMarketplace.label : getTypeLabel(imageType)}
                                 </Tag>
                               </Space>
                             </Col>
@@ -1020,9 +1554,9 @@ const Images = () => {
                             </Col>
                             <Col span={8}>
                               <Space direction="vertical" size={2}>
-                                <Text type="secondary" style={{ fontSize: 11 }}>关联商品</Text>
+                                <Text type="secondary" style={{ fontSize: 11 }}>产品信息</Text>
                                 <Text style={{ fontSize: 13 }}>
-                                  {products.find(p => p.id === selectedProduct)?.name || '--'}
+                                  {selectedProductName || productBrief.trim() || '--'}
                                 </Text>
                               </Space>
                             </Col>
@@ -1037,10 +1571,12 @@ const Images = () => {
                     description={
                       <div>
                         <Paragraph type="secondary">
-                          {loading ? '正在生成图片...' : '输入描述后点击"AI 生成图片"'}
+                          {loading ? '正在生成图片...' : batchMode ? '填写产品信息并选择模块后生成套图' : '输入描述后点击"AI 生成图片"'}
                         </Paragraph>
                         <Paragraph type="secondary" style={{ fontSize: 12 }}>
-                          支持主图、场景图、信息图、尺寸图等多种类型
+                          {batchMode
+                            ? '支持白底主图、生活场景、卖点信息图、尺寸规格图和 A+ 横幅'
+                            : '支持自定义图片类型、尺寸、风格和每次 1-4 张'}
                         </Paragraph>
                         <Paragraph type="secondary" style={{ fontSize: 12 }}>
                           使用火山引擎 doubao-seedream 模型
@@ -1052,7 +1588,8 @@ const Images = () => {
               </Spin>
             </Card>
           </Col>
-        </Row>
+          </Row>
+        </div>
       ),
     },
     {
@@ -1194,17 +1731,18 @@ const Images = () => {
       ),
       children: (
         <div>
-          {history.length > 0 ? (
+          {suiteRunHistory.length > 0 && (
             <>
               <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
                 <Space>
-                  <Text>共 {history.length} 条记录</Text>
+                  <Text strong>套图任务</Text>
+                  <Tag>{suiteRunHistory.length} 条</Tag>
                   <Button
                     size="small"
                     onClick={() => {
-                      setHistory([])
-                      localStorage.removeItem('image_gen_history')
-                      getHolderMessage().success('历史已清空')
+                      setSuiteRunHistory([])
+                      localStorage.removeItem(SUITE_RUN_HISTORY_KEY)
+                      getHolderMessage().success('套图任务历史已清空')
                     }}
                   >
                     清空历史
@@ -1212,7 +1750,60 @@ const Images = () => {
                 </Space>
               </div>
               <List
-                grid={{ gutter: 16, column: 4 }}
+                size="small"
+                dataSource={suiteRunHistory}
+                renderItem={run => (
+                  <List.Item
+                    actions={[
+                      <Button type="link" size="small" key="trace" onClick={() => setSelectedSuiteRun(run)}>
+                        查看流程
+                      </Button>,
+                    ]}
+                  >
+                    <List.Item.Meta
+                      title={
+                        <Space wrap>
+                          <Text>{run.productName}</Text>
+                          <Tag color={run.status === 'completed' ? 'green' : run.status === 'partial' ? 'orange' : 'red'}>
+                            {run.status === 'completed' ? '完成' : run.status === 'partial' ? '部分完成' : '失败'}
+                          </Tag>
+                        </Space>
+                      }
+                      description={
+                        <Space wrap>
+                          <Text type="secondary">{new Date(run.timestamp).toLocaleString('zh-CN')}</Text>
+                          <Text type="secondary">{run.requestedTypes.map(getTypeLabel).join('、')}</Text>
+                          {run.error && <Text type="danger">{run.error}</Text>}
+                        </Space>
+                      }
+                    />
+                  </List.Item>
+                )}
+              />
+              <Divider />
+            </>
+          )}
+
+          {history.length > 0 && (
+            <>
+              <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
+                <Space>
+                  <Text strong>成功图片</Text>
+                  <Tag>{history.length} 张</Tag>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setHistory([])
+                      localStorage.removeItem('image_gen_history')
+                      getHolderMessage().success('图片历史已清空')
+                    }}
+                  >
+                    清空历史
+                  </Button>
+                </Space>
+              </div>
+              <List
+                grid={{ gutter: 16, xs: 1, sm: 2, lg: 4 }}
                 dataSource={history}
                 renderItem={image => (
                   <List.Item>
@@ -1237,8 +1828,15 @@ const Images = () => {
                         </Tooltip>,
                         <Tooltip title="使用此提示词" key="reuse">
                           <CopyOutlined onClick={() => {
-                            setPrompt(image.url) // In real app, would store prompt
-                            getHolderMessage().info('已复制到工作台')
+                            if (!image.prompt) {
+                              getHolderMessage().warning('该历史记录没有可复用的提示词')
+                              return
+                            }
+                            const styleSuffix = image.style ? `, ${image.style} visual style` : ''
+                            setPrompt(styleSuffix && image.prompt.endsWith(styleSuffix)
+                              ? image.prompt.slice(0, -styleSuffix.length)
+                              : image.prompt)
+                            getHolderMessage().success('提示词已复制到工作台')
                           }} />
                         </Tooltip>,
                         <Tooltip title="下载" key="download">
@@ -1263,7 +1861,9 @@ const Images = () => {
                 )}
               />
             </>
-          ) : (
+          )}
+
+          {suiteRunHistory.length === 0 && history.length === 0 && (
             <Empty
               image={<HistoryOutlined style={{ fontSize: 48, color: '#d9d9d9' }} />}
               description="暂无生成历史"
@@ -1353,12 +1953,6 @@ const Images = () => {
                 <Button icon={<DownloadOutlined />} onClick={() => handleDownload(previewImage)}>
                   下载
                 </Button>
-                <Button icon={<EditOutlined />} onClick={() => {
-                  setPreviewVisible(false)
-                  handleEdit(previewImage)
-                }}>
-                  编辑
-                </Button>
               </Space>
             </div>
 
@@ -1399,134 +1993,17 @@ const Images = () => {
         )}
       </Modal>
 
-      {/* Edit Modal */}
       <Modal
-        open={editModalVisible}
-        onCancel={() => setEditModalVisible(false)}
-        onOk={() => {
-          getHolderMessage().success('图片编辑已保存')
-          setEditModalVisible(false)
-        }}
-        title="图片编辑"
-        width={900}
-        okText="保存"
-        cancelText="取消"
+        open={selectedSuiteRun !== null}
+        onCancel={() => setSelectedSuiteRun(null)}
+        footer={null}
+        width={800}
+        title="套图任务流程"
+        styles={{ body: { maxHeight: '72vh', overflowY: 'auto' } }}
       >
-        {editImage && (
-          <Row gutter={24}>
-            <Col span={14}>
-              <div
-                style={{
-                  background: '#f0f0f0',
-                  borderRadius: 8,
-                  padding: 16,
-                  textAlign: 'center',
-                  minHeight: 400,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <img
-                  src={editImage.url}
-                  alt="editing"
-                  style={{
-                    maxWidth: '100%',
-                    maxHeight: 400,
-                    objectFit: 'contain',
-                    filter: getEditFilter(),
-                    transform: `rotate(${editState.rotation}deg) scale(${editState.scale / 100})`,
-                    transition: 'all 0.2s',
-                  }}
-                />
-              </div>
-            </Col>
-            <Col span={10}>
-              <Card size="small" title="调整参数">
-                <Space direction="vertical" style={{ width: '100%' }} size="middle">
-                  <div>
-                    <Space>
-                      <SunOutlined />
-                      <Text>亮度</Text>
-                    </Space>
-                    <Slider
-                      min={0}
-                      max={200}
-                      value={editState.brightness}
-                      onChange={v => setEditState(s => ({ ...s, brightness: v }))}
-                    />
-                  </div>
-                  <div>
-                    <Space>
-                      <DashboardOutlined />
-                      <Text>对比度</Text>
-                    </Space>
-                    <Slider
-                      min={0}
-                      max={200}
-                      value={editState.contrast}
-                      onChange={v => setEditState(s => ({ ...s, contrast: v }))}
-                    />
-                  </div>
-                  <div>
-                    <Space>
-                      <BgColorsOutlined />
-                      <Text>饱和度</Text>
-                    </Space>
-                    <Slider
-                      min={0}
-                      max={200}
-                      value={editState.saturation}
-                      onChange={v => setEditState(s => ({ ...s, saturation: v }))}
-                    />
-                  </div>
-                  <Divider style={{ margin: '4px 0' }} />
-                  <div>
-                    <Text>旋转</Text>
-                    <Space style={{ marginTop: 8 }}>
-                      <Button
-                        icon={<RotateLeftOutlined />}
-                        onClick={() => setEditState(s => ({ ...s, rotation: s.rotation - 90 }))}
-                      />
-                      <Button
-                        icon={<RotateRightOutlined />}
-                        onClick={() => setEditState(s => ({ ...s, rotation: s.rotation + 90 }))}
-                      />
-                      <Button
-                        onClick={() => setEditState(s => ({ ...s, rotation: 0 }))}
-                      >
-                        重置
-                      </Button>
-                    </Space>
-                  </div>
-                  <div>
-                    <Text>缩放</Text>
-                    <Slider
-                      min={50}
-                      max={200}
-                      value={editState.scale}
-                      onChange={v => setEditState(s => ({ ...s, scale: v }))}
-                      marks={{ 50: '50%', 100: '100%', 200: '200%' }}
-                    />
-                  </div>
-                  <Button
-                    block
-                    onClick={() => setEditState({
-                      brightness: 100,
-                      contrast: 100,
-                      saturation: 100,
-                      rotation: 0,
-                      scale: 100,
-                    })}
-                  >
-                    重置所有调整
-                  </Button>
-                </Space>
-              </Card>
-            </Col>
-          </Row>
-        )}
+        {selectedSuiteRun && renderSuiteExecutionDetails({ phase: 'finished', run: selectedSuiteRun })}
       </Modal>
+
     </div>
   )
 }

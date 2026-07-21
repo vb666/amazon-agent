@@ -2,10 +2,11 @@
 店铺模型
 """
 
-from sqlalchemy import Column, BigInteger, String, Text, TIMESTAMP
+from sqlalchemy import Column, String, Text, TIMESTAMP
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class Store(Base):
@@ -13,7 +14,7 @@ class Store(Base):
     
     __tablename__ = "stores"
     
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     name = Column(String(100), nullable=False, comment="店铺名称")
     marketplace = Column(String(20), nullable=False, default="US", comment="站点：US/UK/DE/JP")
     seller_id = Column(String(50), nullable=False, comment="Amazon Seller ID")

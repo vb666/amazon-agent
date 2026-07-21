@@ -15,7 +15,7 @@ from app.core.security import get_current_user, require_role
 from app.core.exceptions import NotFoundError, BusinessLogicError
 from app.models.user import User
 from app.models.listing import Listing
-from app.schemas.common import ResponseModel, TaskResponse, success_response, paginated_response
+from app.schemas.common import ResponseModel, success_response, paginated_response
 from app.schemas.listing import (
     ListingCreate,
     ListingDetailResponse,
@@ -75,7 +75,10 @@ async def create_listing(
     current_user: User = Depends(require_role("admin", "operator")),
 ):
     """创建上架任务"""
-    listing = Listing(**listing_data.dict())
+    if listing_data.auto_publish:
+        raise BusinessLogicError(message="自动发布执行器尚未接入", code=501)
+
+    listing = Listing(**listing_data.model_dump(exclude={"auto_publish"}))
     db.add(listing)
     await db.flush()
     await db.refresh(listing)
@@ -174,6 +177,7 @@ async def approve_listing(
     listing.reviewed_at = datetime.utcnow()
 
     await db.flush()
+    await db.commit()
     logger.info(
         "Listing approved: listing_id={listing_id}, reviewer_id={user_id}",
         listing_id=listing_id, user_id=current_user.id,
@@ -210,6 +214,7 @@ async def reject_listing(
     listing.reviewed_at = datetime.utcnow()
 
     await db.flush()
+    await db.commit()
     logger.info(
         "Listing rejected: listing_id={listing_id}, reviewer_id={user_id}",
         listing_id=listing_id, user_id=current_user.id,
@@ -237,18 +242,7 @@ async def publish_listing(
     if listing.status not in ["approved", "failed"]:
         raise BusinessLogicError(message="当前状态不允许上架")
 
-    from app.tasks.listing_tasks import publish_listing_task
-
-    task = publish_listing_task.delay(listing_id=listing_id)
-    listing.status = "publishing"
-
-    await db.flush()
-    logger.info(
-        "Listing publish triggered: listing_id={listing_id}, task_id={task_id}, user_id={user_id}",
-        listing_id=listing_id, task_id=task.id, user_id=current_user.id,
+    raise BusinessLogicError(
+        message="Amazon Listing 发布执行器尚未接入，未提交上架任务",
+        code=501,
     )
-    return success_response(data=TaskResponse(
-        task_id=task.id,
-        status="publishing",
-        message="上架任务已提交"
-    ))

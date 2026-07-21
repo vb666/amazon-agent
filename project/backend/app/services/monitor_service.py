@@ -6,7 +6,7 @@ import asyncio
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, cast, Date, text, case
+from sqlalchemy import select, func, cast, Date, case
 from loguru import logger
 
 from app.models.monitor import Monitor
@@ -127,14 +127,14 @@ class MonitorService:
                 func.sum(
                     case(
                         (Monitor.type == "inventory",
-                         func.cast(Monitor.value["stock"].astext, type_=text("INTEGER"))),
+                         Monitor.value["stock"].as_integer()),
                         else_=0,
                     )
                 ).label("total_stock"),
                 func.sum(
                     case(
                         (Monitor.type == "inventory",
-                         func.cast(Monitor.value["fba_stock"].astext, type_=text("INTEGER"))),
+                         Monitor.value["fba_stock"].as_integer()),
                         else_=0,
                     )
                 ).label("fba_stock"),

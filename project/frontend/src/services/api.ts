@@ -208,9 +208,6 @@ function getCacheKey(config: AxiosRequestConfig): string {
   return `${url}?${JSON.stringify(params || {})}`
 }
 
-// --- Request deduplication (in-flight GET requests) ---
-const inflightRequests = new Map<string, Promise<any>>()
-
 // --- Cancel token registry ---
 const cancelTokens = new Map<string, CancelTokenSource>()
 
@@ -275,7 +272,10 @@ export async function refreshToken(): Promise<string> {
     throw new Error('No refresh token available')
   }
   const response = await axios.post('/api/v1/auth/refresh', { refresh_token: refresh })
-  const data = response.data
+  const data = response.data?.data ?? response.data
+  if (!data?.access_token) {
+    throw new Error('Refresh response did not include an access token')
+  }
   localStorage.setItem('token', data.access_token)
   if (data.refresh_token) {
     localStorage.setItem('refresh_token', data.refresh_token)
@@ -438,7 +438,6 @@ export const productApi = {
   create: (data: ProductPayload) => api.post('/products', data),
   update: (id: number, data: Partial<ProductPayload>) => api.put(`/products/${id}`, data),
   delete: (id: number) => api.delete(`/products/${id}`),
-  crawl: (data: { urls: string[]; store_id: number; source?: string }) => api.post('/products/crawl', data),
   export: (params?: { status?: string; category?: string }) =>
     api.get('/products/export', { params, responseType: 'blob' }),
   importPreview: (file: File) => {
@@ -490,8 +489,6 @@ export const titleApi = {
 
 // 图片 API
 export const imageApi = {
-  generate: (data: { sku_id: number; types: string[]; template_ids?: string[] }) =>
-    api.post('/images/generate', data),
   getList: (skuId: number) => api.get(`/images/${skuId}`),
   delete: (id: number) => api.delete(`/images/${id}`),
   getTemplates: (params?: { type?: string }) => api.get('/images/templates/list', { params }),
@@ -550,27 +547,117 @@ export const browserApi = {
   getStatus: (asin: string) => api.get(`/browser/status/${asin}`),
 }
 
+export interface ImageGenerationResponse<T> {
+  code: number
+  message: string
+  data: T
+  timestamp: number
+}
+
+export interface PromptImageRequest {
+  prompt: string
+  negative_prompt?: string
+  width?: number
+  height?: number
+  num_images?: number
+}
+
+export interface PromptImageResult {
+  images: string[]
+  count: number
+}
+
+export interface ImageSuiteRequest {
+  product_name: string
+  product_type: string
+  image_types: string[]
+  counts?: Record<string, number>
+  color?: string
+  style?: string
+  scene?: string
+  marketplace?: string
+  language?: string
+  product_brief?: string
+  negative_prompt?: string
+  features?: string[]
+  max_retries?: number
+}
+
+export interface ImageSuiteModuleResult {
+  type: string
+  status: 'success' | 'failed'
+  image_path: string
+  images: string[]
+  prompt: string
+  width?: number
+  height?: number
+  requested_count: number
+  attempts: number
+  error?: string
+  validation: {
+    passed: boolean
+    issues: ImageSuiteQualityMessage[]
+  }
+}
+
+export interface ImageSuiteQualityMessage {
+  type: string
+  code: string
+  message: string
+}
+
+export type ImageSuiteNode = 'normalize' | 'compose' | 'generate' | 'validate' | 'finalize'
+
+export interface ImageSuitePlan {
+  type: string
+  prompt: string
+  width: number
+  height: number
+  count: number
+}
+
+export interface ImageSuiteTraceEvent {
+  node: ImageSuiteNode
+  status: 'success' | 'failed' | 'completed' | 'partial'
+  message: string
+  type?: string
+  attempt?: number
+  issues?: ImageSuiteQualityMessage[]
+  will_retry?: boolean
+}
+
+export interface ImageSuiteResult {
+  status: 'completed' | 'partial' | 'failed'
+  images: Record<string, ImageSuiteModuleResult>
+  count: number
+  module_count: number
+  plans: ImageSuitePlan[]
+  steps: ImageSuiteNode[]
+  trace: ImageSuiteTraceEvent[]
+  engine: 'langgraph'
+  quality: {
+    passed: boolean
+    issues: ImageSuiteQualityMessage[]
+    warnings: ImageSuiteQualityMessage[]
+  }
+  error?: string | null
+}
+
 // AI 图片生成 API
 export const imageGenApi = {
-  generate: (data: {
-    prompt: string
-    negative_prompt?: string
-    width?: number
-    height?: number
-    num_images?: number
-  }) => api.post('/image-gen/generate', data),
+  generateFromPrompt: (data: PromptImageRequest) =>
+    api.post<unknown, ImageGenerationResponse<PromptImageResult>, PromptImageRequest>(
+      '/image-gen/generate',
+      data,
+      { timeout: 1200000 },
+    ),
 
-  generateProduct: (data: {
-    product_name: string
-    product_type: string
-    image_type?: string
-    color?: string
-    style?: string
-    features?: string[]
-  }) => api.post('/image-gen/product', data),
-
-  batchGenerate: (productName: string, productType: string) =>
-    api.post('/image-gen/batch', null, { params: { product_name: productName, product_type: productType } }),
+  generateSuite: (data: ImageSuiteRequest) =>
+    api.post<unknown, ImageGenerationResponse<ImageSuiteResult>, ImageSuiteRequest>(
+      '/image-gen/agent',
+      data,
+      { timeout: 1200000 },
+    ),
 }
 
 // 采集 API

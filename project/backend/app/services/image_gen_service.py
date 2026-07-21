@@ -2,26 +2,99 @@
 图片生成服务 - 基于火山引擎 doubao-seedream
 """
 
-import os
 import httpx
 import base64
+import math
+import time
+from io import BytesIO
 from typing import List
 from pathlib import Path
 from loguru import logger
+from PIL import Image, ImageOps
 
 from app.core.config import settings
 
 
 class ImageGenerationService:
     """图片生成服务"""
+
+    API_TARGET_PIXELS = 2048 * 2048
+    MAX_OUTPUT_DIMENSION = 4096
     
     # 图片保存目录
-    OUTPUT_DIR = Path(r"F:\ai-demo\agent\project\backend\generated_images")
+    OUTPUT_DIR = Path(settings.GENERATED_IMAGES_DIR)
     
     @classmethod
     def _ensure_output_dir(cls):
         """确保输出目录存在"""
         cls.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def _get_api_size(cls, width: int, height: int) -> str:
+        """Scale small business dimensions to a model-friendly 2K canvas."""
+        if width <= 0 or height <= 0:
+            raise ValueError("图片宽高必须大于 0")
+        if width > cls.MAX_OUTPUT_DIMENSION or height > cls.MAX_OUTPUT_DIMENSION:
+            raise ValueError(f"图片宽高不能超过 {cls.MAX_OUTPUT_DIMENSION}px")
+        ratio = width / height
+        if not 1 / 16 <= ratio <= 16:
+            raise ValueError("图片宽高比必须在 1:16 到 16:1 之间")
+
+        scale = math.sqrt(cls.API_TARGET_PIXELS / (width * height))
+        api_width = max(1, round(width * scale))
+        api_height = max(1, round(height * scale))
+        return f"{api_width}x{api_height}"
+
+    @staticmethod
+    def _save_normalized_image(
+        image_bytes: bytes,
+        filepath: Path,
+        width: int,
+        height: int,
+    ) -> None:
+        """Persist a provider image using the exact dimensions promised upstream."""
+        with Image.open(BytesIO(image_bytes)) as source:
+            source_ratio = source.width / source.height
+            target_ratio = width / height
+            ratio_error = abs(source_ratio - target_ratio) / target_ratio
+            if ratio_error > 0.03:
+                raise ValueError(
+                    "供应商返回图片宽高比不符: "
+                    f"{source.width}x{source.height}, 目标 {width}x{height}"
+                )
+            normalized = ImageOps.pad(
+                source.convert("RGB"),
+                (width, height),
+                method=Image.Resampling.LANCZOS,
+                color="white",
+            )
+            normalized.save(filepath, format="PNG")
+
+    @staticmethod
+    def _get_http_error_message(response: httpx.Response) -> str:
+        """Extract the provider's stable error fields without exposing headers."""
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {}
+        error = payload.get("error", payload) if isinstance(payload, dict) else {}
+        code = error.get("code") if isinstance(error, dict) else None
+        message = error.get("message") if isinstance(error, dict) else None
+        request_id = (
+            error.get("request_id") or payload.get("request_id")
+            if isinstance(error, dict) and isinstance(payload, dict)
+            else None
+        )
+        parts = ["火山引擎图片生成失败"]
+        if code:
+            parts.append(f"[{code}]")
+        if message:
+            parts.append(str(message))
+        if request_id:
+            parts.append(f"(request_id: {request_id})")
+        if not code and not message:
+            parts.append(f"HTTP {response.status_code}")
+        return " ".join(parts)
     
     @staticmethod
     async def generate_image(
@@ -56,160 +129,56 @@ class ImageGenerationService:
             "Content-Type": "application/json"
         }
         
-        payload = {
-            "model": settings.VOLCENGINE_IMAGE_MODEL,
-            "prompt": prompt,
-            "negative_prompt": negative_prompt,
-            "width": width,
-            "height": height,
-            "num_images": num_images,
-            "response_format": "b64_json"
-        }
-        
+        api_size = ImageGenerationService._get_api_size(width, height)
+        provider_prompt = prompt.strip()
+        if negative_prompt.strip():
+            provider_prompt = f"{provider_prompt}\nAvoid: {negative_prompt.strip()}."
+        image_paths = []
+
         try:
             logger.info(f"开始生成图片: {prompt[:50]}...")
-            
+
             async with httpx.AsyncClient(timeout=120.0) as client:
-                response = await client.post(url, json=payload, headers=headers)
-                response.raise_for_status()
-                result = response.json()
-            
-            # 保存图片
-            image_paths = []
-            for i, img_data in enumerate(result.get("data", [])):
-                if "b64_json" in img_data:
-                    img_bytes = base64.b64decode(img_data["b64_json"])
-                    
-                    # 生成文件名
-                    import time
-                    timestamp = int(time.time())
-                    filename = f"img_{timestamp}_{i}.png"
+                for index in range(num_images):
+                    payload = {
+                        "model": settings.VOLCENGINE_IMAGE_MODEL,
+                        "prompt": provider_prompt,
+                        "size": api_size,
+                        "output_format": "png",
+                        "response_format": "b64_json",
+                        "watermark": False,
+                    }
+                    response = await client.post(url, json=payload, headers=headers)
+                    response.raise_for_status()
+                    data = response.json().get("data", [])
+                    if not data or not data[0].get("b64_json"):
+                        raise ValueError("图片生成 API 未返回 b64_json 图片数据")
+
+                    image_bytes = base64.b64decode(data[0]["b64_json"])
+                    filename = f"img_{time.time_ns()}_{index}.png"
                     filepath = ImageGenerationService.OUTPUT_DIR / filename
-                    
-                    # 保存图片
-                    with open(filepath, "wb") as f:
-                        f.write(img_bytes)
-                    
+                    ImageGenerationService._save_normalized_image(
+                        image_bytes,
+                        filepath,
+                        width,
+                        height,
+                    )
                     image_paths.append(filename)
                     logger.info(f"图片已保存: {filepath}")
-            
+
             return image_paths
-            
+
         except httpx.HTTPStatusError as e:
-            logger.error(f"图片生成 API 错误: {e.response.status_code} - {e.response.text}")
-            raise
+            message = ImageGenerationService._get_http_error_message(e.response)
+            logger.error(message)
+            raise RuntimeError(message) from e
         except Exception as e:
             logger.error(f"图片生成失败: {e}")
             raise
+        finally:
+            if len(image_paths) != num_images:
+                for image_path in image_paths:
+                    (ImageGenerationService.OUTPUT_DIR / image_path).unlink(missing_ok=True)
     
-    @staticmethod
-    async def generate_product_main_image(
-        product_name: str,
-        product_type: str,
-        color: str = "white",
-        style: str = "professional"
-    ) -> str:
-        """
-        生成商品主图（符合 Amazon 主图规范）
-        
-        Amazon 主图规范：
-        - 纯白色背景 RGB(255, 255, 255)
-        - 产品占画面 ≥ 85%
-        - 最小 1600×1600 像素
-        - 无文字、水印、Logo
-        """
-        prompt = f"""
-        Professional Amazon product main image, {product_name} ({product_type}),
-        pure white background (RGB 255,255,255), studio lighting, high resolution,
-        product centered and occupying 85% of frame, clean and minimal,
-        no text, no watermark, no logo, no border,
-        professional e-commerce photography, 4K quality, 2000x2000 pixels
-        """.strip()
-        
-        negative_prompt = "blurry, low quality, text, watermark, logo, shadow, reflection, colored background, pattern, texture, border, frame"
-        
-        images = await ImageGenerationService.generate_image(
-            prompt=prompt,
-            negative_prompt=negative_prompt,
-            width=2000,
-            height=2000
-        )
-        
-        return images[0] if images else ""
-    
-    @staticmethod
-    async def generate_product_scene_image(
-        product_name: str,
-        scene: str = "kitchen",
-        style: str = "modern"
-    ) -> str:
-        """
-        生成商品场景图
-        
-        Args:
-            product_name: 产品名称
-            scene: 场景
-            style: 风格
-        
-        Returns:
-            图片路径
-        """
-        prompt = f"""
-        Lifestyle product photography, {product_name} in a {style} {scene} setting,
-        natural lighting, cozy atmosphere, home decor style,
-        product in use, realistic environment, high quality photography,
-        suitable for Amazon listing lifestyle image
-        """.strip()
-        
-        negative_prompt = "blurry, low quality, text, watermark, logo, unrealistic"
-        
-        images = await ImageGenerationService.generate_image(
-            prompt=prompt,
-            negative_prompt=negative_prompt,
-            width=1024,
-            height=1024
-        )
-        
-        return images[0] if images else ""
-    
-    @staticmethod
-    async def generate_info_graphic(
-        product_name: str,
-        features: List[str],
-        style: str = "modern"
-    ) -> str:
-        """
-        生成卖点信息图
-        
-        Args:
-            product_name: 产品名称
-            features: 卖点列表
-            style: 风格
-        
-        Returns:
-            图片路径
-        """
-        features_text = ", ".join(features[:5])
-        
-        prompt = f"""
-        Product infographic design for {product_name},
-        highlighting key features: {features_text},
-        {style} clean design, white background,
-        icons and text layout, professional e-commerce style,
-        suitable for Amazon A+ content
-        """.strip()
-        
-        negative_prompt = "blurry, low quality, cluttered, messy, unprofessional"
-        
-        images = await ImageGenerationService.generate_image(
-            prompt=prompt,
-            negative_prompt=negative_prompt,
-            width=1024,
-            height=1024
-        )
-        
-        return images[0] if images else ""
-
-
 # 全局服务实例
 image_gen_service = ImageGenerationService()

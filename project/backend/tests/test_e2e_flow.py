@@ -3,11 +3,6 @@ End-to-end integration tests for the Amazon e-commerce agent.
 
 Tests the complete flow: auth -> store -> product -> dashboard -> pipeline -> listings.
 Each test is independent and uses the conftest.py fixtures (client, auth_headers).
-
-NOTE: This test suite includes a db_setup session-scoped fixture that creates
-SQLite-compatible tables and seed data, working around two known issues:
-  1. BigInteger primary keys lack autoincrement in SQLite (BIGINT vs INTEGER)
-  2. JSONB columns are unsupported by SQLite (some models use JSONB)
 """
 
 import uuid
@@ -21,219 +16,6 @@ import pytest
 def _unique_suffix():
     """Short unique string to avoid collisions with existing data."""
     return uuid.uuid4().hex[:8]
-
-
-# ---------------------------------------------------------------------------
-# Database setup -- creates tables and seed data for SQLite environments.
-# Session-scoped so it runs once per test session.
-# ---------------------------------------------------------------------------
-
-@pytest.fixture(scope="session", autouse=True)
-def db_setup():
-    """
-    Ensure all required tables exist and have seed data.
-
-    In the SQLite dev environment, init_db() silently fails because some models
-    use JSONB. This fixture creates the tables that CAN be created (without JSONB)
-    and inserts minimal seed data.
-    """
-    import sqlite3
-    import os
-
-    db_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "data", "amazon_agent.db",
-    )
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
-
-    conn = sqlite3.connect(db_path)
-    cur = conn.cursor()
-
-    # Create tables that don't exist yet (SQLite-compatible subset)
-    cur.executescript("""
-        CREATE TABLE IF NOT EXISTS products (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            store_id BIGINT NOT NULL,
-            spu VARCHAR(50),
-            title_cn VARCHAR(500),
-            title_en VARCHAR(500),
-            category VARCHAR(200),
-            sub_category VARCHAR(200),
-            brand VARCHAR(100),
-            description TEXT,
-            selling_points TEXT,
-            source_url VARCHAR(500),
-            source_platform VARCHAR(50),
-            status VARCHAR(20) DEFAULT 'draft',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS skus (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            product_id BIGINT NOT NULL,
-            sku VARCHAR(50) UNIQUE NOT NULL,
-            color VARCHAR(50),
-            size VARCHAR(50),
-            material VARCHAR(50),
-            style VARCHAR(50),
-            price DECIMAL(10,2),
-            cost DECIMAL(10,2),
-            shipping_cost DECIMAL(10,2),
-            profit_margin DECIMAL(5,2),
-            stock INTEGER DEFAULT 0,
-            fba_stock INTEGER DEFAULT 0,
-            upc VARCHAR(20),
-            ean VARCHAR(20),
-            weight DECIMAL(10,3),
-            length DECIMAL(10,2),
-            width DECIMAL(10,2),
-            height DECIMAL(10,2),
-            status VARCHAR(20) DEFAULT 'active',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS titles (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            product_id BIGINT NOT NULL,
-            content VARCHAR(500) NOT NULL,
-            language VARCHAR(10) DEFAULT 'en',
-            version INTEGER DEFAULT 1,
-            score DECIMAL(5,2),
-            keywords TEXT,
-            source VARCHAR(50),
-            is_used BOOLEAN DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS images (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sku_id BIGINT,
-            product_id BIGINT,
-            url VARCHAR(500) NOT NULL,
-            type VARCHAR(20) DEFAULT 'main',
-            sort_order INTEGER DEFAULT 0,
-            status VARCHAR(20) DEFAULT 'active',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS listings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sku_id BIGINT NOT NULL,
-            title_id BIGINT,
-            status VARCHAR(20) DEFAULT 'draft',
-            review_note TEXT,
-            reviewer_id BIGINT,
-            reviewed_at TIMESTAMP,
-            amazon_asin VARCHAR(20),
-            amazon_url VARCHAR(500),
-            published_at TIMESTAMP,
-            error_message TEXT,
-            retry_count BIGINT DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        DROP TABLE IF EXISTS monitors;
-        CREATE TABLE monitors (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sku_id BIGINT NOT NULL,
-            type VARCHAR(20) NOT NULL,
-            value TEXT,
-            threshold TEXT,
-            is_alerted BOOLEAN DEFAULT 0,
-            alerted_at TIMESTAMP,
-            status VARCHAR(20) DEFAULT 'active',
-            acknowledged_at TIMESTAMP,
-            dismissed_at TIMESTAMP,
-            escalated_at TIMESTAMP,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS pipelines (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            product_id BIGINT,
-            input_type VARCHAR(20) NOT NULL,
-            input_value VARCHAR(500) NOT NULL,
-            store_id BIGINT,
-            status VARCHAR(20) DEFAULT 'pending',
-            current_stage VARCHAR(50),
-            context TEXT DEFAULT '{}',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            completed_at TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS pipeline_stages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            pipeline_id BIGINT NOT NULL,
-            stage_name VARCHAR(50) NOT NULL,
-            status VARCHAR(20) DEFAULT 'pending',
-            input_data TEXT DEFAULT '{}',
-            output_data TEXT DEFAULT '{}',
-            error_message TEXT,
-            started_at TIMESTAMP,
-            completed_at TIMESTAMP,
-            retry_count INTEGER DEFAULT 0
-        );
-
-        CREATE TABLE IF NOT EXISTS system_settings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            key VARCHAR(50) UNIQUE NOT NULL,
-            value TEXT,
-            description VARCHAR(200),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-    """)
-
-    # Insert seed data for stores (using INTEGER id to avoid BigInteger issue)
-    cur.execute("SELECT count(*) FROM stores")
-    if cur.fetchone()[0] == 0:
-        cur.execute(
-            "INSERT INTO stores (id, name, marketplace, seller_id, status) VALUES (?, ?, ?, ?, ?)",
-            (1, "Seed Store US", "US", "SEED_SELLER_001", "active"),
-        )
-
-    # Insert seed data for products
-    cur.execute("SELECT count(*) FROM products")
-    if cur.fetchone()[0] == 0:
-        cur.execute(
-            "INSERT INTO products (id, store_id, title_cn, title_en, category, brand, status) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (1, 1, "Seed Product", "Seed Product EN", "Electronics", "TestBrand", "draft"),
-        )
-
-    # Insert seed SKU
-    cur.execute("SELECT count(*) FROM skus")
-    if cur.fetchone()[0] == 0:
-        cur.execute(
-            "INSERT INTO skus (id, product_id, sku, price, stock, status) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (1, 1, "SKU-SEED-001", 29.99, 100, "active"),
-        )
-
-    # Insert seed listing
-    cur.execute("SELECT count(*) FROM listings")
-    if cur.fetchone()[0] == 0:
-        cur.execute(
-            "INSERT INTO listings (id, sku_id, status) VALUES (?, ?, ?)",
-            (1, 1, "draft"),
-        )
-
-    # Insert seed pipeline
-    cur.execute("SELECT count(*) FROM pipelines")
-    if cur.fetchone()[0] == 0:
-        cur.execute(
-            "INSERT INTO pipelines (id, input_type, input_value, status) VALUES (?, ?, ?, ?)",
-            (1, "keyword", "seed keyword", "pending"),
-        )
-
-    conn.commit()
-    conn.close()
-
-    yield
 
 
 # ---------------------------------------------------------------------------
@@ -323,11 +105,6 @@ class TestStoreManagement:
         assert data["code"] == 200
         assert data["data"]["name"] == new_name
 
-    @pytest.mark.xfail(
-        raises=Exception,
-        reason="SQLite BigInteger PK lacks autoincrement; passes with PostgreSQL",
-        strict=False,
-    )
     def test_create_store(self, client, auth_headers):
         """POST /api/v1/stores creates a new store."""
         sfx = _unique_suffix()
@@ -511,16 +288,16 @@ class TestListings:
     """Listing endpoints (list and detail)."""
 
     def test_list_listings(self, client, auth_headers):
-        """GET /api/v1/listings returns a list of listings."""
+        """GET /api/v1/listings returns a paginated listing collection."""
         response = client.get("/api/v1/listings", headers=auth_headers)
         assert response.status_code == 200
         data = response.json()
         assert data["code"] == 200
-        assert isinstance(data["data"], list)
-        assert len(data["data"]) >= 1  # seed listing exists
+        assert isinstance(data["data"]["items"], list)
+        assert len(data["data"]["items"]) >= 1  # seed listing exists
 
     def test_list_listings_with_status_filter(self, client, auth_headers):
-        """GET /api/v1/listings?status=draft filters by status."""
+        """GET /api/v1/listings?status=draft filters paginated items by status."""
         response = client.get(
             "/api/v1/listings",
             params={"status": "draft"},
@@ -529,7 +306,7 @@ class TestListings:
         assert response.status_code == 200
         data = response.json()
         assert data["code"] == 200
-        for listing in data["data"]:
+        for listing in data["data"]["items"]:
             assert listing["status"] == "draft"
 
     def test_get_listing_detail(self, client, auth_headers):

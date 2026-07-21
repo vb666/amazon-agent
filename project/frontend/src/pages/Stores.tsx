@@ -114,9 +114,12 @@ const Stores = () => {
       setStores(prev =>
         prev.map(s => s.id === record.id ? { ...s, _testing: false, _connected: success } : s)
       )
-      message[success ? 'success' : 'error'](
-        success ? '连接测试成功' : (res.data?.message || '连接测试失败')
-      )
+      const holder = getHolderMessage()
+      if (success) {
+        holder.success('连接测试成功')
+      } else {
+        holder.error(res.data?.message || '连接测试失败')
+      }
     } catch (error) {
       setStores(prev =>
         prev.map(s => s.id === record.id ? { ...s, _testing: false, _connected: false } : s)

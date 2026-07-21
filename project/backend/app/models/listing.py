@@ -7,6 +7,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class Listing(Base):
@@ -14,7 +15,7 @@ class Listing(Base):
     
     __tablename__ = "listings"
     
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     sku_id = Column(BigInteger, ForeignKey("skus.id"), nullable=False, comment="所属SKU")
     title_id = Column(BigInteger, ForeignKey("titles.id"), comment="使用的标题")
     status = Column(String(20), default="draft", comment="状态：draft/pending_review/approved/publishing/published/failed")

@@ -9,10 +9,11 @@ from sqlalchemy import select
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.models.user import User
+from app.models.product import Product
 from app.models.title import Title
-from app.schemas.common import ResponseModel, TaskResponse, success_response
+from app.schemas.common import ResponseModel, success_response
 from app.schemas.title import TitleGenerateRequest, TitleUpdate, TitleResponse
 
 router = APIRouter()
@@ -22,30 +23,58 @@ router = APIRouter()
     "/generate",
     response_model=ResponseModel,
     summary="AI 生成标题",
-    description="提交异步任务，使用 AI 为商品生成多个候选标题",
+    description="使用 AI 生成并保存多个候选标题",
 )
 async def generate_titles(
     request: TitleGenerateRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """AI 生成标题"""
-    from app.tasks.ai_tasks import generate_titles_task
-    
-    task = generate_titles_task.delay(
-        product_id=request.product_id,
+    """同步生成并保存标题，避免异步任务与前端响应契约分裂。"""
+    product_result = await db.execute(select(Product).where(Product.id == request.product_id))
+    if product_result.scalar_one_or_none() is None:
+        raise NotFoundError("商品", str(request.product_id))
+
+    from app.services.ai_service import AIService
+
+    generated = await AIService.generate_titles(
         product_type=request.product_type,
         selling_points=request.selling_points,
         target_keywords=request.target_keywords,
         count=request.count,
-        language=request.language
+        language=request.language,
     )
-    
-    return success_response(data=TaskResponse(
-        task_id=task.id,
-        status="pending",
-        message="标题生成任务已提交"
-    ))
+    if not isinstance(generated, list) or not generated:
+        raise ValidationError(message="AI 未返回可用标题")
+
+    titles = []
+    for item in generated[: request.count]:
+        if not isinstance(item, dict):
+            continue
+        content = str(item.get("content") or item.get("title") or "").strip()
+        if not content:
+            continue
+        title = Title(
+            product_id=request.product_id,
+            content=content[:200],
+            language=request.language,
+            score=item.get("score"),
+            keywords=item.get("keywords") or request.target_keywords,
+            source="ai",
+        )
+        db.add(title)
+        titles.append(title)
+
+    if not titles:
+        raise ValidationError(message="AI 未返回可保存标题")
+
+    await db.commit()
+    for title in titles:
+        await db.refresh(title)
+    return success_response(
+        data={"titles": [TitleResponse.model_validate(title) for title in titles]},
+        message="标题生成成功",
+    )
 
 
 @router.get(

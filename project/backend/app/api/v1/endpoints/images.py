@@ -2,7 +2,6 @@
 图片管理接口
 """
 
-from typing import List
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -13,43 +12,14 @@ from app.core.exceptions import NotFoundError
 from app.models.user import User
 from app.models.image import Image
 from app.models.image_template import ImageTemplate
-from app.schemas.common import ResponseModel, TaskResponse, success_response
+from app.schemas.common import ResponseModel, success_response
 from app.schemas.image import (
-    ImageGenerateRequest,
     ImageResponse,
     TemplateCreate,
     TemplateResponse,
 )
 
 router = APIRouter()
-
-
-@router.post(
-    "/generate",
-    response_model=ResponseModel,
-    summary="批量生成图片",
-    description="提交异步任务，为指定 SKU 批量生成多类型商品图片",
-)
-async def generate_images(
-    request: ImageGenerateRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """批量生成图片"""
-    from app.tasks.image_tasks import generate_images_task
-    
-    task = generate_images_task.delay(
-        sku_ids=request.sku_ids,
-        types=request.types,
-        template_ids=request.template_ids,
-        original_images=request.original_images
-    )
-    
-    return success_response(data=TaskResponse(
-        task_id=task.id,
-        status="pending",
-        message="图片生成任务已提交"
-    ))
 
 
 @router.get(

@@ -2,10 +2,11 @@
 用户模型
 """
 
-from sqlalchemy import Column, BigInteger, String, Boolean, TIMESTAMP, Enum
+from sqlalchemy import Column, String, Boolean, TIMESTAMP, Enum
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class User(Base):
@@ -13,7 +14,7 @@ class User(Base):
 
     __tablename__ = "users"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     username = Column(String(50), unique=True, nullable=False, comment="用户名")
     password_hash = Column(String(255), nullable=False, comment="密码哈希")
     email = Column(String(100), unique=True, nullable=True, comment="邮箱")

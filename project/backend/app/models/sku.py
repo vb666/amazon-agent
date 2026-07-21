@@ -7,6 +7,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.types import BIGINT_PK
 
 
 class SKU(Base):
@@ -14,7 +15,7 @@ class SKU(Base):
     
     __tablename__ = "skus"
     
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(BIGINT_PK, primary_key=True, autoincrement=True)
     product_id = Column(BigInteger, ForeignKey("products.id"), nullable=False, comment="所属商品")
     sku = Column(String(50), unique=True, nullable=False, comment="SKU编码")
     color = Column(String(50), comment="颜色")

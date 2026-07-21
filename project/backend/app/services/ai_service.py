@@ -7,6 +7,7 @@ from typing import List, Optional
 from loguru import logger
 
 from app.core.config import settings
+from app.core.exceptions import ExternalServiceError
 
 
 class AIService:
@@ -67,11 +68,13 @@ class AIService:
                 logger.info("使用 Claude API 生成标题")
                 return await AIService._call_claude(prompt)
             else:
-                logger.warning("未配置 AI API Key，返回模拟数据")
-                return AIService._generate_mock_titles(product_type, selling_points, target_keywords, count)
+                raise ExternalServiceError(
+                    service="AI",
+                    message="未配置 AI API Key，无法生成标题",
+                )
         except Exception as e:
             logger.error(f"AI 标题生成失败: {e}")
-            return AIService._generate_mock_titles(product_type, selling_points, target_keywords, count)
+            raise
     
     @staticmethod
     async def _call_mimo(prompt: str) -> List[dict]:

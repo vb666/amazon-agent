@@ -8,7 +8,12 @@ from sqlalchemy import select, func
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role, hash_password
-from app.core.exceptions import NotFoundError, ValidationError, BusinessLogicError
+from app.core.exceptions import (
+    BusinessLogicError,
+    DuplicateError,
+    NotFoundError,
+    ValidationError,
+)
 from app.models.user import User
 from app.schemas.common import ResponseModel, success_response, paginated_response
 from app.schemas.user import UserCreate, UserUpdate, UserResponse, PasswordChange
@@ -100,7 +105,7 @@ async def create_user(
         select(User).where(User.username == user_data.username)
     )
     if existing.scalar_one_or_none():
-        raise ValidationError(message="用户名已存在")
+        raise DuplicateError(resource="用户名")
 
     if user_data.role not in ("admin", "operator", "viewer"):
         raise ValidationError(errors={"role": "无效的角色，可选: admin, operator, viewer"})

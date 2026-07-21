@@ -792,59 +792,47 @@ Amazon 竞品数据：{competitor_summary if competitor_summary else '暂无竞�
         return {"titles": titles}
 
     async def _exec_image(self, pipeline_id: int, context: dict) -> dict:
-        """
-        图片阶段 - 生成商品图片 (main, scene, info)
-
-        Uses image_gen_service to generate three types of product images.
-        Each image type is generated independently; failures for one type
-        do not block the others.
-        """
-        await self._emit_event(pipeline_id, "stage_progress", {"stage": "image", "message": "正在生成商品图片..."})
+        """使用统一的 LangGraph 套图流程生成主图、场景图和信息图。"""
+        await self._emit_event(
+            pipeline_id,
+            "stage_progress",
+            {"stage": "image", "message": "正在编排并生成商品套图..."},
+        )
 
         research_data = context.get("research", {})
         product_info = research_data.get("product_info", {})
         product_name = product_info.get("title_cn", "") or product_info.get("title_en", "Product")
         product_type = product_info.get("category", "Home & Kitchen")
+        features = research_data.get("selling_points") or [
+            "High Quality",
+            "Modern Design",
+            "Durable",
+        ]
 
-        from app.services.image_gen_service import image_gen_service
+        from app.services.image_agent_graph import image_agent_graph
 
-        images = {}
+        result = await image_agent_graph.run(
+            {
+                "product_name": product_name,
+                "product_type": product_type,
+                "image_types": ["main", "scene", "info"],
+                "features": features,
+                "max_retries": 1,
+            }
+        )
+        if result["status"] == "failed":
+            raise RuntimeError(result.get("error") or "商品套图生成失败")
 
-        # 生成主图
-        await self._emit_event(pipeline_id, "stage_progress", {"stage": "image", "message": "生成主图中..."})
-        try:
-            main_image = await image_gen_service.generate_product_main_image(
-                product_name=product_name, product_type=product_type
-            )
-            images["main"] = main_image
-        except Exception as e:
-            logger.warning(f"Main image generation failed: {e}")
-            images["main"] = None
-
-        # 生成场景图
-        await self._emit_event(pipeline_id, "stage_progress", {"stage": "image", "message": "生成场景图中..."})
-        try:
-            scene_image = await image_gen_service.generate_product_scene_image(
-                product_name=product_name, scene="kitchen"
-            )
-            images["scene"] = scene_image
-        except Exception as e:
-            logger.warning(f"Scene image generation failed: {e}")
-            images["scene"] = None
-
-        # 生成信息图
-        await self._emit_event(pipeline_id, "stage_progress", {"stage": "image", "message": "生成信息图中..."})
-        try:
-            features = research_data.get("selling_points", ["High Quality", "Modern Design", "Durable"])
-            info_image = await image_gen_service.generate_info_graphic(
-                product_name=product_name, features=features
-            )
-            images["info"] = info_image
-        except Exception as e:
-            logger.warning(f"Info image generation failed: {e}")
-            images["info"] = None
-
-        return {"images": images}
+        images = {
+            image_type: module.get("image_path") if module.get("status") == "success" else None
+            for image_type, module in result["images"].items()
+        }
+        return {
+            "images": images,
+            "status": result["status"],
+            "quality": result["quality"],
+            "steps": result["steps"],
+        }
 
     async def _exec_validate(self, pipeline_id: int, context: dict) -> dict:
         """
@@ -883,8 +871,6 @@ Amazon 竞品数据：{competitor_summary if competitor_summary else '暂无竞�
         product_info = research_data.get("product_info", {})
         title_data = context.get("title", {})
         titles = title_data.get("titles", [])
-        image_data = context.get("image", {})
-        images = image_data.get("images", {})
 
         selected_title = titles[0].get("content", "") if titles else ""
 
